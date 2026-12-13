@@ -1,4 +1,4 @@
-module github.com/KuroNgo/pdpi-cli
+module github.com/KuroNgo/vn-pdpl-cli
 
 go 1.26
 
