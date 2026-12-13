@@ -7,8 +7,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/KuroNgo/pdpi-cli/internal/bearer"
-	"github.com/KuroNgo/pdpi-cli/internal/config"
+	"github.com/KuroNgo/vn-pdpl-cli/internal/bearer"
+	"github.com/KuroNgo/vn-pdpl-cli/internal/config"
 )
 
 type PDPLIssue struct {
