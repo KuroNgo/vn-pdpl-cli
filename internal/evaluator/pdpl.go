@@ -51,17 +51,16 @@ var basicPrivacySubjects = map[string]bool{
 	"interactions":      true,
 	"spoken languages":  true,
 	"group membership":  true,
+	"geographic":        true,
 }
 
 var sensitivePrivacySubjects = map[string]bool{
 	"bank account": true,
 	"credit card":  true,
-	"passwords":    true,
 	"biometric":    true,
 	"health":       true,
 	"medical":      true,
 	"genetic":      true,
-	"geographic":   true,
 }
 
 func Evaluate(target string, report *bearer.Report, cfg *config.ProjectConfig) (*EvaluationSummary, error) {
@@ -134,7 +133,11 @@ func classifyFinding(f bearer.Finding, cfg *config.ProjectConfig) (article, sev,
 	dtLower := strings.ToLower(strings.TrimSpace(f.DataType))
 
 	if strings.HasPrefix(idLower, "bearer_privacy_") && dtLower != "" {
-		if sensitivePrivacySubjects[dtLower] {
+		if dtLower == "passwords" {
+			article = "Điều 12"
+			sev = "LOW"
+			remediation = "Đảm bảo mật khẩu luôn được băm an toàn (Argon2id/bcrypt), không ghi log plaintext và mã hóa kênh truyền (Điều 12)."
+		} else if sensitivePrivacySubjects[dtLower] {
 			isSensitive = true
 			article = "Điều 4"
 			sev = "HIGH"
