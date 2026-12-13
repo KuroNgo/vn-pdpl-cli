@@ -1,24 +1,33 @@
-# pdpi-cli
+# pdpi-cli (`vn-pdpl-cli`)
 
-Công cụ CLI mã nguồn mở hỗ trợ rà soát mã nguồn, schema và cấu hình hạ tầng theo **Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15** và **Nghị định 356/2025/NĐ-CP** (hiệu lực từ 01/01/2026), kết hợp engine phân tích của **Bearer CLI** với bộ rule và cấu hình tùy chỉnh theo từng dự án.
+Công cụ CLI mã nguồn mở hỗ trợ rà soát mã nguồn, schema và cấu hình hạ tầng theo **Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15** và **Nghị định 356/2025/NĐ-CP** (hiệu lực từ 01/01/2026), kết hợp engine phân tích của **Bearer CLI** với bộ rule YAML và cấu hình tùy chỉnh theo từng dự án.
 
 ## Yêu cầu môi trường
-- **Go 1.24+**
-- **Bearer CLI (`bearer`)** có sẵn trong `PATH` (dùng cho bước phân tích mã/luồng dữ liệu)
+- **Bearer CLI (`bearer`)** có sẵn trong `PATH` (dùng cho bước phân tích mã nguồn và luồng dữ liệu)
+- **Go 1.24+** (chỉ cần nếu tự biên dịch từ mã nguồn)
 
-## Cài đặt nhanh
+## Cài đặt
 
-1. **Cài đặt `bearer` CLI (trên Linux):**
+### Cách 1: Tải bản dựng sẵn từ GitHub Releases (Khuyên dùng)
+1. Cài đặt **Bearer CLI** (Linux/macOS):
    ```bash
-   make install-bearer
-   export PATH="$PATH:/usr/local/bin:$HOME/.local/bin"
+   mkdir -p "$HOME/.local/bin"
+   curl -sfL [https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh](https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh) | sh -s -- -b "$HOME/.local/bin"
+   export PATH="$PATH:$HOME/.local/bin"
    bearer version
    ```
+2. Tải gói `pdpi` tương ứng với hệ điều hành tại trang [Releases](https://github.com/KuroNgo/vn-pdpl-cli/releases), giải nén để lấy binary `pdpi` cùng thư mục `rules/pdpl`.
 
-2. **Build `pdpi`:**
-   ```bash
-   make build
-   ```
+### Cách 2: Biên dịch từ mã nguồn
+```bash
+git clone [https://github.com/KuroNgo/vn-pdpl-cli.git](https://github.com/KuroNgo/vn-pdpl-cli.git)
+cd vn-pdpl-cli
+
+make install-bearer
+export PATH="$PATH:/usr/local/bin:$HOME/.local/bin"
+
+make build
+```
 
 ## Cách sử dụng
 
@@ -30,7 +39,7 @@ Công cụ CLI mã nguồn mở hỗ trợ rà soát mã nguồn, schema và c�
   --config /path/to/your-project/.pdpl.yml
 ```
 
-### Quét chỉ phần thay đổi (chế độ `--diff`) và chặn khi có lỗi nặng
+### Quét chỉ phần thay đổi (`--diff`) và chặn khi có cảnh báo `HIGH`
 ```bash
 ./bin/pdpi \
   --target . \
@@ -67,12 +76,12 @@ on:
   pull_request:
     branches: [ main, develop ]
 
+permissions:
+  contents: read
+
 jobs:
   pdpl-scan:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-
     steps:
       - name: Checkout target repository
         uses: actions/checkout@v4
@@ -86,22 +95,22 @@ jobs:
 
       - name: Install Bearer CLI
         run: |
-          curl -sfL [https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh](https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh) | sh
+          mkdir -p "$HOME/.local/bin"
+          curl -sfL [https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh](https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh) | sh -s -- -b "$HOME/.local/bin"
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
-      - name: Checkout and build pdpi-cli
-        uses: actions/checkout@v4
-        with:
-          repository: KuroNgo/pdpi-cli
-          path: .pdpi-cli
-
-      - name: Run PDPL scan on diff
+      - name: Build and run PDPL scan on diff
         run: |
-          cd .pdpi-cli && go build -o bin/pdpi ./cmd/pdpi
-          ./.pdpi-cli/bin/pdpi \
+          git clone --depth 1 [https://github.com/KuroNgo/vn-pdpl-cli.git](https://github.com/KuroNgo/vn-pdpl-cli.git) /tmp/vn-pdpl-cli
+          (cd /tmp/vn-pdpl-cli && go build -o /usr/local/bin/pdpi ./cmd/pdpi)
+          CONFIG_ARG=""
+          if [ -f ".pdpl.yml" ]; then
+            CONFIG_ARG="--config .pdpl.yml"
+          fi
+          pdpi \
             --target . \
-            --rules ./.pdpi-cli/rules/pdpl \
-            --config ./.pdpl.yml \
+            --rules /tmp/vn-pdpl-cli/rules/pdpl \
+            $CONFIG_ARG \
             --diff \
             --fail-on-high
 ```
@@ -109,3 +118,7 @@ jobs:
 ### Lưu ý khi chạy trên CI/CD
 - Đặt `fetch-depth: 0` ở bước checkout repo chính để `--diff` có đủ lịch sử Git so sánh với nhánh đích.
 - Không đưa secret, token hay dữ liệu người dùng thật vào file cấu hình quét hoặc log CI.
+
+## Giấy phép & Miễn trừ trách nhiệm
+- Dự án được phát hành theo giấy phép **Apache License 2.0** (xem chi tiết tại `LICENSE` và `NOTICE`).
+- Công cụ này chỉ hỗ trợ rà soát kỹ thuật tự động trên mã nguồn và cấu hình hạ tầng; kết quả báo cáo không cấu thành tư vấn pháp lý chính thức và không thay thế việc thẩm định hồ sơ tuân thủ theo **Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15** và **Nghị định 356/2025/NĐ-CP**.
