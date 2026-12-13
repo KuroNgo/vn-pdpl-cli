@@ -1,0 +1,8 @@
+rules:
+  - id: pdpl_dsar_gdpr_30_day_timer
+    name: PDPL DSAR SLA Exceeds 20-Day Limit (Article 5.4)
+    description: Hardcoded 30-day deletion/purge window exceeds Vietnam's 20-day deletion SLA under Decree 356/2025/NĐ-CP Article 5.
+    severity: MEDIUM
+    cwe: CWE-400
+    patterns:
+      - string_regex: (?i)(delete|purge|erase|anonymize|retention).{0,40}\b30\b

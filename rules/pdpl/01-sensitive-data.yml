@@ -1,0 +1,32 @@
+rules:
+  - id: pdpl_sensitive_location_gps
+    name: PDPL Sensitive Location Data (Article 4.1.h)
+    description: Precise location or GPS coordinates are sensitive personal data under Decree 356/2025/NĐ-CP Article 4.
+    severity: HIGH
+    cwe: CWE-200
+    patterns:
+      - string_regex: (?i)\b(gps|latitude|longitude|geo_location|user_location|current_coords)\b
+
+  - id: pdpl_sensitive_national_id_image
+    name: PDPL Sensitive National ID Card Image (Article 4.1.i)
+    description: Images of CCCD/CMND or e-ID credentials are sensitive personal data under Decree 356/2025/NĐ-CP Article 4.
+    severity: CRITICAL
+    cwe: CWE-312
+    patterns:
+      - string_regex: (?i)\b(cccd_image|cmnd_image|id_card_front|id_card_back|ekyc_card|vnid_password)\b
+
+  - id: pdpl_sensitive_financial_records
+    name: PDPL Sensitive Financial & Payment Records (Article 4.1.k)
+    description: Bank accounts, card details, and payment transaction histories are sensitive personal data under Decree 356/2025/NĐ-CP Article 4.
+    severity: HIGH
+    cwe: CWE-311
+    patterns:
+      - string_regex: (?i)\b(bank_account|card_number|bank_transaction|payment_history|account_balance|iban|swift_code)\b
+
+  - id: pdpl_sensitive_behavioral_tracking
+    name: PDPL Sensitive Online Behavioral Tracking (Article 4.1.l)
+    description: Behavioral tracking and usage profiling logs across online services are sensitive personal data under Decree 356/2025/NĐ-CP Article 4.
+    severity: MEDIUM
+    cwe: CWE-359
+    patterns:
+      - string_regex: (?i)\b(behavior_track|user_profiling|clickstream|session_replay|ad_tracking_id)\b

@@ -1,0 +1,8 @@
+rules:
+  - id: pdpl_sensitive_id_or_bank_in_code
+    name: PDPL Sensitive ID Card or Bank Account Reference
+    description: Detects CCCD/ID card image or bank/payment account fields under Decree 356/2025/NĐ-CP Article 4.
+    severity: HIGH
+    cwe: CWE-200
+    patterns:
+      - string_regex: (?i)\b(cccd|cmnd|id_card|bank_account|iban|swift_code|sepay_account)\b

@@ -1,0 +1,8 @@
+rules:
+  - id: pdpl_consent_default_opt_in
+    name: PDPL Prohibited Default Opt-In Consent (Article 6.3)
+    description: Pre-ticked or default opt-in consent flags violate Decree 356/2025/NĐ-CP Article 6.3.
+    severity: HIGH
+    cwe: CWE-1188
+    patterns:
+      - string_regex: (?i)\b(defaultConsent|optInByDefault|autoAcceptConsent|consentChecked|marketingOptIn)\s*[:=]\s*true\b
