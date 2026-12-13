@@ -15,13 +15,13 @@ help:
 	@echo "  make scan            - Quét toàn bộ TARGET với rules và config (TARGET=. CONFIG_FILE=.pdpl.yml)"
 	@echo "  make scan-diff       - Quét phần thay đổi trên branch/PR (cần có binary bearer)"
 	@echo "  make scan-json       - Xuất báo cáo dạng JSON ra stdout"
-	@echo "  make install-bearer  - Cài đặt Bearer CLI cho môi trường Linux"
+	@echo "  make install-bearer  - Cài đặt Bearer CLI vào ~/.local/bin"
 	@echo "  make clean           - Xóa thư mục build $(BIN_DIR)"
 
 deps:
 	go mod tidy
 
-build: deps
+build:
 	mkdir -p $(BIN_DIR)
 	go build -o $(BINARY_PATH) ./cmd/pdpi
 
@@ -41,8 +41,9 @@ install-bearer:
 	@if command -v bearer >/dev/null 2>&1; then \
 		echo "Đã cài sẵn bearer: $$(bearer version)"; \
 	else \
-		curl -sfL https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh | sh; \
-		echo "Hoàn tất. Kiểm tra lại PATH (~/.local/bin hoặc /usr/local/bin) nếu chưa gọi được 'bearer'."; \
+		mkdir -p "$$HOME/.local/bin"; \
+		curl -sfL https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh | sh -s -- -b "$$HOME/.local/bin"; \
+		echo "Hoàn tất. Kiểm tra lại PATH (~/.local/bin) nếu chưa gọi được 'bearer'."; \
 	fi
 
 clean:
