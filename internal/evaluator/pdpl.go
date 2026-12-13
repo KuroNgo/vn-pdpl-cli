@@ -36,6 +36,11 @@ type EvaluationSummary struct {
 type Summary = EvaluationSummary
 type Issue = PDPLIssue
 
+var (
+	article4Regex           = regexp.MustCompile(`(?i)(?:^|[^\p{L}0-9])điều\s*4(?:$|[^0-9])`)
+	crossBorderArticleRegex = regexp.MustCompile(`(?i)(?:^|[^\p{L}0-9])điều\s*(?:17|18|19|20)(?:$|[^0-9])`)
+)
+
 var basicPrivacySubjects = map[string]bool{
 	"country":           true,
 	"email address":     true,
@@ -61,6 +66,9 @@ var sensitivePrivacySubjects = map[string]bool{
 	"health":       true,
 	"medical":      true,
 	"genetic":      true,
+	"location":     true,
+	"geolocation":  true,
+	"gps":          true,
 }
 
 func Evaluate(target string, report *bearer.Report, cfg *config.ProjectConfig) (*EvaluationSummary, error) {
@@ -171,15 +179,28 @@ func mapRuleToDecree356(ruleID, fallbackSev string) (article, sev, remediation s
 		sev = "MEDIUM"
 	}
 
+	isSensitive = strings.Contains(id, "sensitive") ||
+		strings.Contains(id, "cccd") ||
+		strings.Contains(id, "bank") ||
+		strings.Contains(id, "gps") ||
+		strings.Contains(id, "biometric") ||
+		strings.Contains(id, "health")
+
+	isCrossBorder = strings.Contains(id, "cross_border") ||
+		strings.Contains(id, "cloud_storage") ||
+		strings.Contains(id, "transfer")
+
 	switch {
-	case strings.Contains(id, "sensitive") || strings.Contains(id, "cccd") || strings.Contains(id, "bank") || strings.Contains(id, "gps") || strings.Contains(id, "biometric") || strings.Contains(id, "health"):
+	case isSensitive && isCrossBorder:
+		return "Điều 4 & Điều 17", sev, "Dữ liệu nhạy cảm chuyển ra nước ngoài: gắn nhãn nhạy cảm, siết RBAC, mã hóa at-rest/in-transit và lập hồ sơ đánh giá tác động (Mẫu số 09 & Mẫu số 10).", true, true
+	case isSensitive:
 		return "Điều 4", sev, "Gắn nhãn nhạy cảm, siết RBAC, mã hóa at-rest/in-transit và hiển thị cảnh báo 'dữ liệu cá nhân nhạy cảm' khi xin consent (Điều 4 & Điều 6).", true, false
+	case isCrossBorder:
+		return "Điều 17", sev, "Rà soát luồng chuyển dữ liệu ra nước ngoài, kiểm tra phương thức lưu trữ và chuẩn bị hồ sơ đánh giá tác động chuyển dữ liệu nếu thuộc diện bắt buộc.", false, true
 	case strings.Contains(id, "consent"):
 		return "Điều 6", sev, "Đảm bảo opt-in chủ động, không tích sẵn mặc định và lưu log đồng thuận có thể rút lại dễ dàng.", false, false
 	case strings.Contains(id, "dsar") || strings.Contains(id, "retention") || strings.Contains(id, "30_day"):
 		return "Điều 5", sev, "Cấu hình thời hạn xử lý yêu cầu và xóa/ẩn danh dữ liệu đúng quy định hiện hành thay vì mặc định 30 ngày kiểu GDPR.", false, false
-	case strings.Contains(id, "cross_border") || strings.Contains(id, "cloud_storage") || strings.Contains(id, "transfer"):
-		return "Điều 17", sev, "Rà soát luồng chuyển dữ liệu ra nước ngoài, kiểm tra phương thức lưu trữ và chuẩn bị hồ sơ đánh giá tác động chuyển dữ liệu nếu thuộc diện bắt buộc.", false, true
 	default:
 		return "Điều 12", sev, "Rà soát biện pháp bảo mật kỹ thuật và phân quyền truy cập dữ liệu cá nhân.", false, false
 	}
@@ -255,8 +276,8 @@ func runCustomProjectChecks(target string, cfg *config.ProjectConfig, disabled m
 			severity:    sev,
 			remediation: rem,
 			re:          re,
-			isSensitive: strings.Contains(art, "4"),
-			isCross:     strings.Contains(art, "17") || strings.Contains(art, "18") || strings.Contains(art, "19") || strings.Contains(art, "20"),
+			isSensitive: article4Regex.MatchString(art),
+			isCross:     crossBorderArticleRegex.MatchString(art),
 		})
 	}
 
@@ -289,6 +310,10 @@ func runCustomProjectChecks(target string, cfg *config.ProjectConfig, disabled m
 
 		lines := strings.Split(string(content), "\n")
 		for idx, line := range lines {
+			codeLine := strings.TrimSpace(line)
+			if isCommentLine(codeLine) {
+				continue
+			}
 			for _, chk := range checks {
 				if chk.re.MatchString(line) {
 					sev := chk.severity
@@ -301,7 +326,6 @@ func runCustomProjectChecks(target string, cfg *config.ProjectConfig, disabled m
 					if chk.isCross {
 						hasCrossBorder = true
 					}
-					codeLine := strings.TrimSpace(line)
 					issues = append(issues, PDPLIssue{
 						RuleID:      chk.id,
 						Article:     chk.article,
@@ -323,6 +347,19 @@ func runCustomProjectChecks(target string, cfg *config.ProjectConfig, disabled m
 	}
 
 	return issues, hasSensitive, hasCrossBorder, nil
+}
+
+func isCommentLine(trimmedLine string) bool {
+	if trimmedLine == "" {
+		return true
+	}
+	if strings.HasPrefix(trimmedLine, "//") ||
+		strings.HasPrefix(trimmedLine, "#") ||
+		strings.HasPrefix(trimmedLine, "/*") ||
+		strings.HasPrefix(trimmedLine, "*") {
+		return true
+	}
+	return strings.HasPrefix(trimmedLine, "--") && !strings.HasPrefix(trimmedLine, "---")
 }
 
 func evaluateArticle41(cfg *config.ProjectConfig, hasSensitive, hasCrossBorder bool) (string, []string) {
