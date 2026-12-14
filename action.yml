@@ -1,0 +1,47 @@
+name: 'VN PDPL Compliance Scan'
+description: 'Quét mã nguồn và hạ tầng theo Luật BVDLCN 91/2025/QH15 & Nghị định 356/2025/NĐ-CP'
+inputs:
+  target:
+    description: 'Thư mục dự án cần quét'
+    required: false
+    default: '.'
+  diff:
+    description: 'Chỉ quét các file thay đổi trên Pull Request'
+    required: false
+    default: 'true'
+  fail-on-high:
+    description: 'Chặn CI nếu phát hiện cảnh báo mức độ HIGH/CRITICAL'
+    required: false
+    default: 'true'
+  bearer-version:
+    description: 'Phiên bản Bearer CLI đã kiểm thử tương thích'
+    required: false
+    default: 'v2.1.3'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: '1.26'
+
+    - name: Install pinned Bearer CLI
+      shell: bash
+      run: |
+        mkdir -p "$HOME/.local/bin"
+        curl -sfL https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh | sh -s -- -b "$HOME/.local/bin" "${{ inputs.bearer-version }}"
+        echo "$HOME/.local/bin" >> $GITHUB_PATH
+
+    - name: Build and run pdpi
+      shell: bash
+      run: |
+        (cd "$GITHUB_ACTION_PATH" && go build -o "$HOME/.local/bin/pdpi" ./cmd/pdpi)
+        ARGS=(--target "${{ inputs.target }}" --rules "$GITHUB_ACTION_PATH/rules/pdpl")
+        if [ "${{ inputs.diff }}" = "true" ]; then
+          ARGS+=(--diff)
+        fi
+        if [ "${{ inputs.fail-on-high }}" = "true" ]; then
+          ARGS+=(--fail-on-high)
+        fi
+        pdpi "${ARGS[@]}"

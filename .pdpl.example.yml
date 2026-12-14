@@ -1,18 +1,26 @@
+# Cấu hình mẫu đối chiếu Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 & Nghị định 356/2025/NĐ-CP
+# Sao chép thành .pdpl.yml tại thư mục gốc dự án hoặc tạo nhanh bằng lệnh: pdpi init
+# Tài liệu: https://github.com/KuroNgo/vn-pdpl-cli
+
 project_name: my-saas-app
 entity_size: startup          # micro | startup | small | standard
 is_data_processor_b2b: false  # true nếu kinh doanh dịch vụ xử lý dữ liệu thay mặt khách hàng (Điều 21)
 estimated_subjects: 5000      # >= 100000 sẽ mất miễn trừ Điều 41
 
-# Tắt các rule không áp dụng cho dự án
+# Tắt các rule không áp dụng cho kiến trúc dự án
 disabled_rules:
   - pdpl_sensitive_location_gps
 
-# Ghi đè mức độ nghiêm trọng theo rule_id
+# Ghi đè mức độ nghiêm trọng theo rule_id (CRITICAL | HIGH | MEDIUM | LOW)
 severity_overrides:
   pdpl_cross_border_cloud_storage: HIGH
 
-# Thêm nhanh danh sách tên cột/biến nhạy cảm đặc thù của riêng repo
+# Thêm nhanh danh sách tên cột/biến nhạy cảm đặc thù của riêng repo (Điều 4 NĐ 356/2025/NĐ-CP)
 extra_sensitive_terms:
+  - cccd
+  - cmnd
+  - so_bhxh
+  - ma_so_thue
   - zns_phone_token
   - tax_code_owner
   - sepay_webhook_payload

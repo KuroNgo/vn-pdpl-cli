@@ -4,78 +4,77 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/KuroNgo/vn-pdpl-cli.svg)](https://pkg.go.dev/github.com/KuroNgo/vn-pdpl-cli)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-Công cụ CLI mã nguồn mở hỗ trợ rà soát mã nguồn, schema và cấu hình hạ tầng theo **Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15** và **Nghị định 356/2025/NĐ-CP** (hiệu lực từ 01/01/2026), kết hợp engine phân tích của **Bearer CLI** với bộ rule YAML và cấu hình tùy chỉnh theo từng dự án.
+Công cụ CLI mã nguồn mở hỗ trợ rà soát mã nguồn, schema và cấu hình hạ tầng theo **Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15** và **Nghị định 356/2025/NĐ-CP** (hiệu lực từ 01/01/2026), kết hợp engine phân tích của **Bearer CLI (`v2.1.3`)** với bộ rule YAML nhúng sẵn và cấu hình tùy chỉnh theo từng dự án.
 
 ## Overview (English)
 
-**`vn-pdpl-cli` (`pdpi`)** is an open-source DevSecOps static compliance auditing CLI for **Vietnam's Personal Data Protection Law (Law No. 91/2025/QH15)** and **Decree 356/2025/NĐ-CP** (effective January 1, 2026). Powered by **Bearer CLI** and custom YAML rules, it helps engineering teams:
-- Classify **Basic Personal Data (Article 3)** vs. **Sensitive Personal Data (Article 4)** across source code and database schemas.
+**`vn-pdpl-cli` (`pdpi`)** is a standalone DevSecOps static compliance auditing CLI for **Vietnam's Personal Data Protection Law (Law No. 91/2025/QH15)** and **Decree 356/2025/NĐ-CP** (effective January 1, 2026). Powered by **Bearer CLI (`v2.1.3`)** and embedded YAML rules, it helps engineering teams:
+- Classify **Basic Personal Data (Article 3)** vs. **Sensitive Personal Data (Article 4)** with exact source file and line-level locations across code and database schemas.
 - Detect **Cross-Border Data Transfers (Article 17)** (foreign cloud storage, external SaaS/APIs) and verify **Consent (Article 6)**, **DSAR SLAs (Article 5)**, and **Technical Security (Article 12)** controls.
 - Automatically evaluate **Startup & Small Business Exemptions (Article 41)** and identify required filings with **Bộ Công an / Cục A05** (**Mẫu số 09**, **Mẫu số 10**, and **DPO** appointment).
 
 ## Yêu cầu môi trường
-- **Bearer CLI (`bearer`)** có sẵn trong `PATH` (dùng cho bước phân tích mã nguồn và luồng dữ liệu)
-- **Go 1.26+** (nếu cài qua `go install` hoặc tự biên dịch từ mã nguồn)
+- **Bearer CLI (`v2.1.3`)** có sẵn trong `PATH` (phiên bản đã kiểm thử tương thích định dạng báo cáo)
+- **Go 1.26+** (chỉ cần nếu cài qua `go install` hoặc tự biên dịch từ mã nguồn)
 
 ## Cài đặt
 
-### Cách 1: Tải bản dựng sẵn từ GitHub Releases (Khuyên dùng)
-1. Cài đặt **Bearer CLI** (Linux/macOS):
+### Cách 1: Cài đặt độc lập (Khuyên dùng)
+1. Cài đặt **Bearer CLI `v2.1.3`** (Linux/macOS):
    ```bash
    mkdir -p "$HOME/.local/bin"
-   curl -sfL [https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh](https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh) | sh -s -- -b "$HOME/.local/bin"
+   curl -sfL [https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh](https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh) | sh -s -- -b "$HOME/.local/bin" v2.1.3
    export PATH="$PATH:$HOME/.local/bin"
    bearer version
    ```
-2. Tải gói `pdpi` tương ứng với hệ điều hành tại trang [Releases](https://github.com/KuroNgo/vn-pdpl-cli/releases), giải nén để lấy binary `pdpi` cùng thư mục `rules/pdpl`.
+2. Cài đặt `pdpi` qua Go hoặc tải trực tiếp file binary từ trang [Releases](https://github.com/KuroNgo/vn-pdpl-cli/releases):
+   ```bash
+   go install [github.com/KuroNgo/vn-pdpl-cli/cmd/pdpi@latest](https://github.com/KuroNgo/vn-pdpl-cli/cmd/pdpi@latest)
+   ```
+   *(Bộ rule mặc định `rules/pdpl` đã được nhúng trực tiếp bên trong binary `pdpi`, bạn chỉ cần duy nhất file thực thi này để chạy ở bất kỳ thư mục dự án nào.)*
 
-### Cách 2: Cài qua `go install` hoặc biên dịch từ mã nguồn
+### Cách 2: Biên dịch từ mã nguồn
 ```bash
-# Cài trực tiếp binary qua Go toolchain
-go install [github.com/KuroNgo/vn-pdpl-cli/cmd/pdpi@latest](https://github.com/KuroNgo/vn-pdpl-cli/cmd/pdpi@latest)
-
-# Hoặc clone repo để lấy kèm bộ rules/pdpl và tự build
 git clone [https://github.com/KuroNgo/vn-pdpl-cli.git](https://github.com/KuroNgo/vn-pdpl-cli.git)
 cd vn-pdpl-cli
 
 make -f makefile install-bearer
-export PATH="$PATH:/usr/local/bin:$HOME/.local/bin"
+export PATH="$PATH:$HOME/.local/bin"
 
 make -f makefile build
 ```
 
 ## Cách sử dụng
 
-### Quét toàn bộ một dự án bất kỳ
+### 1. Khởi tạo cấu hình mẫu tại dự án cần quét
 ```bash
-./bin/pdpi \
-  --target /path/to/your-project \
-  --rules ./rules/pdpl \
-  --config /path/to/your-project/.pdpl.yml
+cd /path/to/your-project
+pdpi init
 ```
 
-### Quét chỉ phần thay đổi (`--diff`) và chặn khi có cảnh báo `HIGH`
+### 2. Quét toàn bộ dự án
 ```bash
-./bin/pdpi \
+pdpi --target .
+```
+*(Tự động nạp `.pdpl.yml` tại thư mục hiện tại và dùng bộ rule PDPL nhúng sẵn; có thể truyền thêm `--rules /path/to/custom-rules` nếu muốn dùng bộ rule YAML riêng.)*
+
+### 3. Quét phần thay đổi trên PR (`--diff`), bỏ qua file sinh tự động và chặn lỗi `HIGH`
+```bash
+pdpi \
   --target . \
-  --rules ./rules/pdpl \
-  --config .pdpl.yml \
+  --skip-path "*.pb.go,*_swagger.json,*_swagger.yaml" \
   --diff \
   --fail-on-high
 ```
 
-### Xuất báo cáo JSON để tích hợp tool/script khác
+### 4. Xuất báo cáo JSON để tích hợp tool/script khác
 ```bash
-./bin/pdpi \
-  --target . \
-  --rules ./rules/pdpl \
-  --config .pdpl.yml \
-  --format json > pdpl-report.json
+pdpi --target . --format json > pdpl-report.json
 ```
 
 ## Tùy biến theo dự án (`.pdpl.yml`)
 
-Sao chép `.pdpl.example.yml` thành `.pdpl.yml` tại thư mục gốc dự án cần quét:
+Chạy `pdpi init` (hoặc sao chép `.pdpl.example.yml` thành `.pdpl.yml`) tại thư mục gốc dự án để cấu hình:
 - Khai báo `entity_size` (`micro`, `startup`, `small`, `standard`), `is_data_processor_b2b` và `estimated_subjects` để tự động đối chiếu điều kiện miễn/hoãn thủ tục theo **Điều 41**.
 - Tắt các rule không áp dụng qua `disabled_rules` hoặc đổi mức độ cảnh báo qua `severity_overrides`.
 - Bổ sung từ khóa nhạy cảm đặc thù qua `extra_sensitive_terms` hoặc thêm rule regex mới qua `custom_checks`.
@@ -88,47 +87,32 @@ Thêm workflow dưới đây vào repo dự án của bạn (ví dụ `.github/w
 name: VN PDPL Compliance Check
 
 on:
-   pull_request:
-      branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
 
 permissions:
-   contents: read
+  contents: read
 
 jobs:
-   pdpl-scan:
-      runs-on: ubuntu-latest
-      steps:
-         - name: Checkout target repository
-           uses: actions/checkout@v4
-           with:
-              fetch-depth: 0
+  pdpl-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout target repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-         - name: Set up Go
-           uses: actions/setup-go@v5
-           with:
-              go-version: '1.26'
-
-         - name: Install Bearer CLI
-           run: |
-              mkdir -p "$HOME/.local/bin"
-              curl -sfL [https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh](https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh) | sh -s -- -b "$HOME/.local/bin"
-              echo "$HOME/.local/bin" >> $GITHUB_PATH
-
-         - name: Build and run PDPL scan on diff
-           run: |
-              git clone --depth 1 [https://github.com/KuroNgo/vn-pdpl-cli.git](https://github.com/KuroNgo/vn-pdpl-cli.git) /tmp/vn-pdpl-cli
-              (cd /tmp/vn-pdpl-cli && go build -o /usr/local/bin/pdpi ./cmd/pdpi)
-              CONFIG_ARG=""
-              if [ -f ".pdpl.yml" ]; then
-                CONFIG_ARG="--config .pdpl.yml"
-              fi
-              pdpi \
-                --target . \
-                --rules /tmp/vn-pdpl-cli/rules/pdpl \
-                $CONFIG_ARG \
-                --diff \
-                --fail-on-high
+      - name: Run VN PDPL Compliance Scan
+        uses: KuroNgo/vn-pdpl-cli@v0.1.4
 ```
+
+### Các tham số tùy chọn của Action
+| Input | Mặc định | Mô tả |
+| :--- | :--- | :--- |
+| `target` | `.` | Thư mục mã nguồn cần quét |
+| `diff` | `true` | Chỉ quét các file thay đổi trên Pull Request |
+| `fail-on-high` | `true` | Chặn CI (exit code 1) khi phát hiện cảnh báo `HIGH` hoặc `CRITICAL` |
+| `bearer-version` | `v2.1.3` | Phiên bản Bearer CLI được cài đặt trong runner |
 
 ### Lưu ý khi chạy trên CI/CD
 - Đặt `fetch-depth: 0` ở bước checkout repo chính để `--diff` có đủ lịch sử Git so sánh với nhánh đích.

@@ -4,6 +4,9 @@ BINARY_PATH := $(BIN_DIR)/$(BINARY_NAME)
 RULES_DIR ?= ./rules/pdpl
 CONFIG_FILE ?= .pdpl.yml
 TARGET ?= .
+SKIP_PATH ?= *.pb.go,*_swagger.json,*_swagger.yaml,docs/swagger_v3.json
+BEARER_VERSION ?= v2.1.3
+BEARER_DIR ?= $(HOME)/.local/bin
 
 .PHONY: help deps build test scan scan-diff scan-json install-bearer clean
 
@@ -15,7 +18,7 @@ help:
 	@echo "  make scan            - Quét toàn bộ TARGET với rules và config (TARGET=. CONFIG_FILE=.pdpl.yml)"
 	@echo "  make scan-diff       - Quét phần thay đổi trên branch/PR (cần có binary bearer)"
 	@echo "  make scan-json       - Xuất báo cáo dạng JSON ra stdout"
-	@echo "  make install-bearer  - Cài đặt Bearer CLI vào ~/.local/bin"
+	@echo "  make install-bearer  - Cài đặt Bearer CLI $(BEARER_VERSION) vào $(BEARER_DIR)"
 	@echo "  make clean           - Xóa thư mục build $(BIN_DIR)"
 
 deps:
@@ -29,21 +32,23 @@ test:
 	go test -v ./...
 
 scan: build
-	./$(BINARY_PATH) --target "$(TARGET)" --rules "$(RULES_DIR)" --config "$(CONFIG_FILE)"
+	./$(BINARY_PATH) --target "$(TARGET)" --rules "$(RULES_DIR)" --config "$(CONFIG_FILE)" --skip-path "$(SKIP_PATH)"
 
 scan-diff: build
-	./$(BINARY_PATH) --target "$(TARGET)" --rules "$(RULES_DIR)" --config "$(CONFIG_FILE)" --diff --fail-on-high
+	./$(BINARY_PATH) --target "$(TARGET)" --rules "$(RULES_DIR)" --config "$(CONFIG_FILE)" --skip-path "$(SKIP_PATH)" --diff --fail-on-high
 
 scan-json: build
-	./$(BINARY_PATH) --target "$(TARGET)" --rules "$(RULES_DIR)" --config "$(CONFIG_FILE)" --format json
+	./$(BINARY_PATH) --target "$(TARGET)" --rules "$(RULES_DIR)" --config "$(CONFIG_FILE)" --skip-path "$(SKIP_PATH)" --format json
 
 install-bearer:
-	@if command -v bearer >/dev/null 2>&1; then \
-		echo "Đã cài sẵn bearer: $$(bearer version)"; \
+	@WANT_VER="$(BEARER_VERSION:v%=%)"; \
+	if command -v bearer >/dev/null 2>&1 && bearer version 2>/dev/null | grep -q "$$WANT_VER"; then \
+		echo "Đã cài sẵn bearer đúng phiên bản tương thích: $$(bearer version)"; \
 	else \
-		mkdir -p "$$HOME/.local/bin"; \
-		curl -sfL https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh | sh -s -- -b "$$HOME/.local/bin"; \
-		echo "Hoàn tất. Kiểm tra lại PATH (~/.local/bin) nếu chưa gọi được 'bearer'."; \
+		echo "Đang cài đặt Bearer CLI $(BEARER_VERSION) vào $(BEARER_DIR)..."; \
+		mkdir -p "$(BEARER_DIR)"; \
+		curl -sfL https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh | sh -s -- -b "$(BEARER_DIR)" "$(BEARER_VERSION)"; \
+		echo "Hoàn tất. Kiểm tra lại PATH ($(BEARER_DIR)) nếu chưa gọi được 'bearer'."; \
 	fi
 
 clean:
