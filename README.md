@@ -14,6 +14,45 @@ Công cụ CLI mã nguồn mở hỗ trợ rà soát tuân thủ **Luật Bảo 
 - Verify **Consent (Article 6)** (blocking pre-ticked opt-ins), **DSAR 20-Day Deletion SLAs (Article 5)**, and **Technical Security (Article 12)** controls.
 - Automatically evaluate **Startup & Small Business Exemptions (Article 41)** and identify required filings with **Bộ Công an / Cục A05** (**Mẫu số 09**, **Mẫu số 10**, and **DPO** appointment).
 
+## Ví dụ Output thực tế trên Terminal
+
+```text
+$ pdpi --target .
+
+======================================================================
+VN PDPL COMPLIANCE AUDIT REPORT (Luật 91/2025/QH15 & NĐ 356/2025/NĐ-CP)
+======================================================================
+Project           : hercules-saas
+Total Issues      : 3
+Sensitive Data    : true (Điều 4)
+Cross-Border Data : true (Điều 17)
+Article 41 Status : KHÔNG ĐƯỢC MIỄN ĐIỀU 41 (Có dấu hiệu trực tiếp xử lý dữ liệu cá nhân nhạy cảm (Điều 4))
+
+Required Filings (Bộ Công an / Cục A05):
+  - Hồ sơ đánh giá tác động xử lý dữ liệu cá nhân - Mẫu số 10 (nộp Cục A05 trong 60 ngày)
+  - Quyết định chỉ định nhân sự/bộ phận bảo vệ dữ liệu cá nhân - DPO (Điều 13)
+  - Hồ sơ đánh giá tác động chuyển dữ liệu cá nhân ra nước ngoài - Mẫu số 09 (nộp Cục A05 trong 60 ngày)
+
+Findings:
+[1] [HIGH] Điều 4 - Sensitive Personal Data Column in DB Schema
+    Location    : migrations/004_kyc_profiles.sql:12
+    Rule ID     : pdpl_schema_sensitive_column
+    Snippet     : cccd_image TEXT NOT NULL,
+    Remediation : Cột dữ liệu nhạy cảm theo Điều 4 NĐ 356/2025/NĐ-CP: bắt buộc phân quyền RBAC chặt chẽ, mã hóa at-rest và làm mất quyền miễn trừ Điều 41.
+
+[2] [MEDIUM] Điều 10 & Điều 17 - Third-Party AI / Analytics Service Key in Config
+    Location    : .env:18
+    Rule ID     : pdpl_env_third_party_ai_analytics
+    Snippet     : OPENAI_API_KEY=***REDACTED***
+    Remediation : Đảm bảo không gửi dữ liệu cá nhân chưa ẩn danh tới dịch vụ AI/Analytics nước ngoài và có cơ chế xin đồng ý rõ ràng (Điều 6, Điều 10).
+
+[3] [MEDIUM] Điều 5 - 30-Day Retention/Purge Interval in DB Schema (Exceeds 20-Day DSAR SLA)
+    Location    : migrations/004_kyc_profiles.sql:15
+    Rule ID     : pdpl_schema_gdpr_30_day_retention
+    Snippet     : deleted_at TIMESTAMPTZ DEFAULT NOW() + INTERVAL '30 days'
+    Remediation : Điều chỉnh chu kỳ xóa/ẩn danh dữ liệu xuống tối đa 20 ngày để đáp ứng SLA xóa dữ liệu theo Điều 5 Nghị định 356/2025/NĐ-CP.
+```
+
 ## Phạm vi rà soát
 
 - **Mã nguồn đa ngôn ngữ (qua Bearer CLI & rule PDPL nhúng sẵn):** Hỗ trợ **Go, JavaScript, TypeScript (bao gồm Vue 3 / Nuxt), Python, Java, PHP, Ruby và C#**, nhận diện đồng thời cả quy ước đặt tên `snake_case` lẫn `camelCase`.
@@ -22,12 +61,14 @@ Công cụ CLI mã nguồn mở hỗ trợ rà soát tuân thủ **Luật Bảo 
 - **Mở rộng cho mọi ngôn ngữ khác:** Hỗ trợ quét từ khóa nhạy cảm và biểu thức chính quy tùy chỉnh (`extra_sensitive_terms`, `custom_checks`) trên mọi tệp văn bản/mã nguồn dưới 2MB (như Rust, Kotlin, Swift, Dart, HTML/templates).
 
 ## Yêu cầu môi trường
+
 - **Bearer CLI (`v2.1.3`)** có sẵn trong `PATH` (phiên bản đã kiểm thử tương thích định dạng báo cáo)
-- **Go 1.26+** (chỉ cần nếu cài qua `go install` hoặc tự biên dịch từ mã nguồn)
+- **Go 1.22+** (chỉ cần nếu cài qua `go install` hoặc tự biên dịch từ mã nguồn)
 
 ## Cài đặt
 
 ### Cách 1: Cài đặt độc lập (Khuyên dùng)
+
 1. Cài đặt **Bearer CLI `v2.1.3`** (Linux/macOS):
    ```bash
    mkdir -p "$HOME/.local/bin"
@@ -42,6 +83,7 @@ Công cụ CLI mã nguồn mở hỗ trợ rà soát tuân thủ **Luật Bảo 
    *(Bộ rule mặc định `rules/pdpl` đã được nhúng trực tiếp bên trong binary `pdpi`, bạn chỉ cần duy nhất file thực thi này để chạy ở bất kỳ thư mục dự án nào.)*
 
 ### Cách 2: Biên dịch từ mã nguồn
+
 ```bash
 git clone [https://github.com/KuroNgo/vn-pdpl-cli.git](https://github.com/KuroNgo/vn-pdpl-cli.git)
 cd vn-pdpl-cli
@@ -55,18 +97,21 @@ make -f makefile build
 ## Cách sử dụng
 
 ### 1. Khởi tạo cấu hình mẫu tại dự án cần quét
+
 ```bash
 cd /path/to/your-project
 pdpi init
 ```
 
 ### 2. Quét toàn bộ dự án (Mã nguồn đa ngôn ngữ, `.env*`, Config & Schema DB)
+
 ```bash
 pdpi --target .
 ```
 *(Tự động nạp `.pdpl.yml` tại thư mục hiện tại, chạy bộ rule PDPL nhúng sẵn kèm bộ quét `.env*`/`.sql`/`.prisma` và tự động che giá trị biến môi trường thành `***REDACTED***`; có thể truyền thêm `--rules /path/to/custom-rules` nếu muốn dùng bộ rule YAML riêng.)*
 
 ### 3. Quét phần thay đổi trên PR (`--diff`), bỏ qua file sinh tự động và chặn lỗi `HIGH`
+
 ```bash
 pdpi \
   --target . \
@@ -76,6 +121,7 @@ pdpi \
 ```
 
 ### 4. Xuất báo cáo JSON để tích hợp tool/script khác
+
 ```bash
 pdpi --target . --format json > pdpl-report.json
 ```
@@ -83,12 +129,14 @@ pdpi --target . --format json > pdpl-report.json
 ## Tùy biến theo dự án & Xử lý cảnh báo giả
 
 ### 1. Cấu hình toàn dự án (`.pdpl.yml`)
+
 Chạy `pdpi init` (hoặc sao chép `.pdpl.example.yml` thành `.pdpl.yml`) tại thư mục gốc dự án để cấu hình:
 - Khai báo `entity_size` (`micro`, `small`, `startup`, `medium`, `large`, `enterprise`), `is_data_processor_b2b` và `estimated_subjects` để tự động đối chiếu điều kiện miễn/hoãn thủ tục theo **Điều 41**.
 - Tắt các rule không áp dụng trên toàn bộ dự án qua `disabled_rules` hoặc đổi mức độ cảnh báo qua `severity_overrides`.
 - Bổ sung từ khóa nhạy cảm đặc thù qua `extra_sensitive_terms` hoặc thêm rule regex mới qua `custom_checks` cho bất kỳ ngôn ngữ nào.
 
 ### 2. Bỏ qua cảnh báo giả theo từng dòng (`pdpl-ignore`)
+
 Thay vì tắt hẳn một rule trong `.pdpl.yml`, bạn có thể gắn chỉ thị `pdpl-ignore` ngay tại dòng cấu hình hoặc cột SQL không chứa dữ liệu cá nhân (hỗ trợ cả comment cuối dòng lẫn dòng comment liền kề phía trên):
 
 ```env
@@ -131,10 +179,11 @@ jobs:
           fetch-depth: 0
 
       - name: Run VN PDPL Compliance Scan
-        uses: KuroNgo/vn-pdpl-cli@v0.2.1
+        uses: KuroNgo/vn-pdpl-cli@v0.2.2
 ```
 
 ### Các tham số tùy chọn của Action
+
 | Input | Mặc định | Mô tả |
 | :--- | :--- | :--- |
 | `target` | `.` | Thư mục mã nguồn cần quét |
@@ -143,9 +192,11 @@ jobs:
 | `bearer-version` | `v2.1.3` | Phiên bản Bearer CLI được cài đặt trong runner |
 
 ### Lưu ý khi chạy trên CI/CD
+
 - Đặt `fetch-depth: 0` ở bước checkout repo chính để `--diff` có đủ lịch sử Git so sánh với nhánh đích.
 - Các giá trị biến môi trường trong `.env*` được tự động ẩn dưới dạng `***REDACTED***` khi xuất báo cáo, tuy nhiên vẫn không nên đưa dữ liệu người dùng thật vào file cấu hình quét hoặc log CI.
 
 ## Giấy phép & Miễn trừ trách nhiệm
+
 - Dự án được phát hành theo giấy phép **Apache License 2.0** (xem chi tiết tại `LICENSE` và `NOTICE`).
 - Công cụ này chỉ hỗ trợ rà soát kỹ thuật tự động trên mã nguồn và cấu hình hạ tầng; kết quả báo cáo không cấu thành tư vấn pháp lý chính thức và không thay thế việc thẩm định hồ sơ tuân thủ theo **Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15** và **Nghị định 356/2025/NĐ-CP**.
