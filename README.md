@@ -80,12 +80,32 @@ pdpi \
 pdpi --target . --format json > pdpl-report.json
 ```
 
-## Tùy biến theo dự án (`.pdpl.yml`)
+## Tùy biến theo dự án & Xử lý cảnh báo giả
 
+### 1. Cấu hình toàn dự án (`.pdpl.yml`)
 Chạy `pdpi init` (hoặc sao chép `.pdpl.example.yml` thành `.pdpl.yml`) tại thư mục gốc dự án để cấu hình:
 - Khai báo `entity_size` (`micro`, `small`, `startup`, `medium`, `large`, `enterprise`), `is_data_processor_b2b` và `estimated_subjects` để tự động đối chiếu điều kiện miễn/hoãn thủ tục theo **Điều 41**.
-- Tắt các rule không áp dụng (bao gồm cả các rule quét `.env`/schema như `pdpl_env_third_party_ai_analytics`) qua `disabled_rules` hoặc đổi mức độ cảnh báo qua `severity_overrides`.
+- Tắt các rule không áp dụng trên toàn bộ dự án qua `disabled_rules` hoặc đổi mức độ cảnh báo qua `severity_overrides`.
 - Bổ sung từ khóa nhạy cảm đặc thù qua `extra_sensitive_terms` hoặc thêm rule regex mới qua `custom_checks` cho bất kỳ ngôn ngữ nào.
+
+### 2. Bỏ qua cảnh báo giả theo từng dòng (`pdpl-ignore`)
+Thay vì tắt hẳn một rule trong `.pdpl.yml`, bạn có thể gắn chỉ thị `pdpl-ignore` ngay tại dòng cấu hình hoặc cột SQL không chứa dữ liệu cá nhân (hỗ trợ cả comment cuối dòng lẫn dòng comment liền kề phía trên):
+
+```env
+R2_PUBLIC_ASSETS=[https://cdn.r2.cloudflarestorage.com](https://cdn.r2.cloudflarestorage.com) # pdpl-ignore: pdpl_env_cross_border_endpoint
+```
+
+```sql
+CREATE TABLE merchants (
+  -- pdpl-ignore: pdpl_schema_sensitive_column
+  merchant_settlement_bank_account VARCHAR(64),
+  user_cccd_image TEXT NOT NULL
+);
+```
+
+## Tích hợp AI Coding Assistant (`SKILL.md`)
+
+Repo cung cấp sẵn tệp hướng dẫn chuẩn [`SKILL.md`](SKILL.md) mô tả quy trình rà soát, phân loại Điều 3/Điều 4/Điều 41 và xử lý từng bước bằng `pdpi`. Bạn có thể sao chép tệp này vào thư mục skill của trợ lý AI trong dự án (ví dụ `.claude/skills/pdpi-audit/SKILL.md` hoặc `.cursor/skills/pdpi-audit/SKILL.md`) để LLM tự động đọc báo cáo và đề xuất phương án khắc phục chính xác.
 
 ## Gắn vào CI/CD (GitHub Actions)
 
@@ -111,7 +131,7 @@ jobs:
           fetch-depth: 0
 
       - name: Run VN PDPL Compliance Scan
-        uses: KuroNgo/vn-pdpl-cli@v0.2.0
+        uses: KuroNgo/vn-pdpl-cli@v0.2.1
 ```
 
 ### Các tham số tùy chọn của Action
