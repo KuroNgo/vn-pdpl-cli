@@ -4,13 +4,14 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/KuroNgo/vn-pdpl-cli.svg)](https://pkg.go.dev/github.com/KuroNgo/vn-pdpl-cli)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-Công cụ CLI mã nguồn mở hỗ trợ rà soát mã nguồn, schema và cấu hình hạ tầng theo **Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15** và **Nghị định 356/2025/NĐ-CP** (hiệu lực từ 01/01/2026), kết hợp engine phân tích của **Bearer CLI (`v2.1.3`)** với bộ rule YAML nhúng sẵn và cấu hình tùy chỉnh theo từng dự án.
+Công cụ CLI mã nguồn mở hỗ trợ rà soát mã nguồn (Go, TypeScript, Vue/JS), schema cơ sở dữ liệu (`.sql`, `.prisma`) và cấu hình hạ tầng (`.env*`, Docker/YAML/Terraform) theo **Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15** và **Nghị định 356/2025/NĐ-CP** (hiệu lực từ 01/01/2026), kết hợp engine phân tích của **Bearer CLI (`v2.1.3`)** với bộ rule YAML nhúng sẵn và cấu hình tùy chỉnh theo từng dự án.
 
 ## Overview (English)
 
-**`vn-pdpl-cli` (`pdpi`)** is a standalone DevSecOps static compliance auditing CLI for **Vietnam's Personal Data Protection Law (Law No. 91/2025/QH15)** and **Decree 356/2025/NĐ-CP** (effective January 1, 2026). Powered by **Bearer CLI (`v2.1.3`)** and embedded YAML rules, it helps engineering teams:
-- Classify **Basic Personal Data (Article 3)** vs. **Sensitive Personal Data (Article 4)** with exact source file and line-level locations across code and database schemas.
-- Detect **Cross-Border Data Transfers (Article 17)** (foreign cloud storage, external SaaS/APIs) and verify **Consent (Article 6)**, **DSAR SLAs (Article 5)**, and **Technical Security (Article 12)** controls.
+**`vn-pdpl-cli` (`pdpi`)** is a standalone DevSecOps static compliance auditing CLI for **Vietnam's Personal Data Protection Law (Law No. 91/2025/QH15)** and **Decree 356/2025/NĐ-CP** (effective January 1, 2026). Powered by **Bearer CLI (`v2.1.3`)**, embedded multi-language YAML rules, and a built-in non-code config/schema scanner, it helps engineering teams:
+- Classify **Basic Personal Data (Article 3)** vs. **Sensitive Personal Data (Article 4)** with exact source file and line-level locations across Go, TypeScript/Vue codebases, and `.sql`/`.prisma` database schemas.
+- Detect **Cross-Border Data Transfers (Article 17)** across both application code and `.env*` / infrastructure configs (foreign cloud storage, managed databases, third-party AI/analytics keys) with automatic `***REDACTED***` secret masking in reports.
+- Verify **Consent (Article 6)** (blocking pre-ticked opt-ins), **DSAR 20-Day Deletion SLAs (Article 5)**, and **Technical Security (Article 12)** controls.
 - Automatically evaluate **Startup & Small Business Exemptions (Article 41)** and identify required filings with **Bộ Công an / Cục A05** (**Mẫu số 09**, **Mẫu số 10**, and **DPO** appointment).
 
 ## Yêu cầu môi trường
@@ -52,11 +53,11 @@ cd /path/to/your-project
 pdpi init
 ```
 
-### 2. Quét toàn bộ dự án
+### 2. Quét toàn bộ dự án (Mã nguồn, `.env*`, Config & Schema DB)
 ```bash
 pdpi --target .
 ```
-*(Tự động nạp `.pdpl.yml` tại thư mục hiện tại và dùng bộ rule PDPL nhúng sẵn; có thể truyền thêm `--rules /path/to/custom-rules` nếu muốn dùng bộ rule YAML riêng.)*
+*(Tự động nạp `.pdpl.yml` tại thư mục hiện tại, chạy bộ rule PDPL nhúng sẵn kèm bộ quét `.env*`/`.sql`/`.prisma` và tự động che giá trị biến môi trường thành `***REDACTED***`; có thể truyền thêm `--rules /path/to/custom-rules` nếu muốn dùng bộ rule YAML riêng.)*
 
 ### 3. Quét phần thay đổi trên PR (`--diff`), bỏ qua file sinh tự động và chặn lỗi `HIGH`
 ```bash
@@ -75,8 +76,8 @@ pdpi --target . --format json > pdpl-report.json
 ## Tùy biến theo dự án (`.pdpl.yml`)
 
 Chạy `pdpi init` (hoặc sao chép `.pdpl.example.yml` thành `.pdpl.yml`) tại thư mục gốc dự án để cấu hình:
-- Khai báo `entity_size` (`micro`, `startup`, `small`, `standard`), `is_data_processor_b2b` và `estimated_subjects` để tự động đối chiếu điều kiện miễn/hoãn thủ tục theo **Điều 41**.
-- Tắt các rule không áp dụng qua `disabled_rules` hoặc đổi mức độ cảnh báo qua `severity_overrides`.
+- Khai báo `entity_size` (`micro`, `small`, `startup`, `medium`, `large`, `enterprise`), `is_data_processor_b2b` và `estimated_subjects` để tự động đối chiếu điều kiện miễn/hoãn thủ tục theo **Điều 41**.
+- Tắt các rule không áp dụng (bao gồm cả các rule quét `.env`/schema như `pdpl_env_third_party_ai_analytics`) qua `disabled_rules` hoặc đổi mức độ cảnh báo qua `severity_overrides`.
 - Bổ sung từ khóa nhạy cảm đặc thù qua `extra_sensitive_terms` hoặc thêm rule regex mới qua `custom_checks`.
 
 ## Gắn vào CI/CD (GitHub Actions)
@@ -103,7 +104,7 @@ jobs:
           fetch-depth: 0
 
       - name: Run VN PDPL Compliance Scan
-        uses: KuroNgo/vn-pdpl-cli@v0.1.4
+        uses: KuroNgo/vn-pdpl-cli@v0.2.0
 ```
 
 ### Các tham số tùy chọn của Action
