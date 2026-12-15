@@ -4,15 +4,22 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/KuroNgo/vn-pdpl-cli.svg)](https://pkg.go.dev/github.com/KuroNgo/vn-pdpl-cli)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-Công cụ CLI mã nguồn mở hỗ trợ rà soát mã nguồn (Go, TypeScript, Vue/JS), schema cơ sở dữ liệu (`.sql`, `.prisma`) và cấu hình hạ tầng (`.env*`, Docker/YAML/Terraform) theo **Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15** và **Nghị định 356/2025/NĐ-CP** (hiệu lực từ 01/01/2026), kết hợp engine phân tích của **Bearer CLI (`v2.1.3`)** với bộ rule YAML nhúng sẵn và cấu hình tùy chỉnh theo từng dự án.
+Công cụ CLI mã nguồn mở hỗ trợ rà soát tuân thủ **Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15** và **Nghị định 356/2025/NĐ-CP** (hiệu lực từ 01/01/2026) trên toàn ngăn xếp dự án — từ mã nguồn đa ngôn ngữ (**Go, JavaScript, TypeScript/Vue, Python, Java, PHP, Ruby, C#**), schema cơ sở dữ liệu (`.sql`, `.prisma`) cho tới cấu hình hạ tầng (`.env*`, Docker/YAML/Terraform/TOML). Công cụ kết hợp engine phân tích của **Bearer CLI (`v2.1.3`)** với bộ rule YAML đa ngôn ngữ nhúng sẵn và bộ quét cấu hình ngoài mã nguồn.
 
 ## Overview (English)
 
 **`vn-pdpl-cli` (`pdpi`)** is a standalone DevSecOps static compliance auditing CLI for **Vietnam's Personal Data Protection Law (Law No. 91/2025/QH15)** and **Decree 356/2025/NĐ-CP** (effective January 1, 2026). Powered by **Bearer CLI (`v2.1.3`)**, embedded multi-language YAML rules, and a built-in non-code config/schema scanner, it helps engineering teams:
-- Classify **Basic Personal Data (Article 3)** vs. **Sensitive Personal Data (Article 4)** with exact source file and line-level locations across Go, TypeScript/Vue codebases, and `.sql`/`.prisma` database schemas.
+- Classify **Basic Personal Data (Article 3)** vs. **Sensitive Personal Data (Article 4)** with exact source file and line-level locations across multi-language codebases (**Go, JS/TS/Vue, Python, Java, PHP, Ruby, C#**) and `.sql`/`.prisma` database schemas.
 - Detect **Cross-Border Data Transfers (Article 17)** across both application code and `.env*` / infrastructure configs (foreign cloud storage, managed databases, third-party AI/analytics keys) with automatic `***REDACTED***` secret masking in reports.
 - Verify **Consent (Article 6)** (blocking pre-ticked opt-ins), **DSAR 20-Day Deletion SLAs (Article 5)**, and **Technical Security (Article 12)** controls.
 - Automatically evaluate **Startup & Small Business Exemptions (Article 41)** and identify required filings with **Bộ Công an / Cục A05** (**Mẫu số 09**, **Mẫu số 10**, and **DPO** appointment).
+
+## Phạm vi rà soát
+
+- **Mã nguồn đa ngôn ngữ (qua Bearer CLI & rule PDPL nhúng sẵn):** Hỗ trợ **Go, JavaScript, TypeScript (bao gồm Vue 3 / Nuxt), Python, Java, PHP, Ruby và C#**, nhận diện đồng thời cả quy ước đặt tên `snake_case` lẫn `camelCase`.
+- **Cấu hình hạ tầng & biến môi trường:** Tự động quét `.env`, `.env.*`, `docker-compose*.yml`, `.yaml`, `.toml`, `.tf`, `.hcl`, `.ini`, `.conf` (kể cả các file `.env` nằm trong `.gitignore`) và tự động che giá trị biến môi trường thành `***REDACTED***` trên báo cáo.
+- **Schema cơ sở dữ liệu:** Quét trực tiếp các file migration `.sql` và `schema.prisma` để phát hiện cột dữ liệu cơ bản (Điều 3), cột dữ liệu nhạy cảm (Điều 4) và chu kỳ lưu trữ vượt quá 20 ngày (Điều 5).
+- **Mở rộng cho mọi ngôn ngữ khác:** Hỗ trợ quét từ khóa nhạy cảm và biểu thức chính quy tùy chỉnh (`extra_sensitive_terms`, `custom_checks`) trên mọi tệp văn bản/mã nguồn dưới 2MB (như Rust, Kotlin, Swift, Dart, HTML/templates).
 
 ## Yêu cầu môi trường
 - **Bearer CLI (`v2.1.3`)** có sẵn trong `PATH` (phiên bản đã kiểm thử tương thích định dạng báo cáo)
@@ -53,7 +60,7 @@ cd /path/to/your-project
 pdpi init
 ```
 
-### 2. Quét toàn bộ dự án (Mã nguồn, `.env*`, Config & Schema DB)
+### 2. Quét toàn bộ dự án (Mã nguồn đa ngôn ngữ, `.env*`, Config & Schema DB)
 ```bash
 pdpi --target .
 ```
@@ -78,7 +85,7 @@ pdpi --target . --format json > pdpl-report.json
 Chạy `pdpi init` (hoặc sao chép `.pdpl.example.yml` thành `.pdpl.yml`) tại thư mục gốc dự án để cấu hình:
 - Khai báo `entity_size` (`micro`, `small`, `startup`, `medium`, `large`, `enterprise`), `is_data_processor_b2b` và `estimated_subjects` để tự động đối chiếu điều kiện miễn/hoãn thủ tục theo **Điều 41**.
 - Tắt các rule không áp dụng (bao gồm cả các rule quét `.env`/schema như `pdpl_env_third_party_ai_analytics`) qua `disabled_rules` hoặc đổi mức độ cảnh báo qua `severity_overrides`.
-- Bổ sung từ khóa nhạy cảm đặc thù qua `extra_sensitive_terms` hoặc thêm rule regex mới qua `custom_checks`.
+- Bổ sung từ khóa nhạy cảm đặc thù qua `extra_sensitive_terms` hoặc thêm rule regex mới qua `custom_checks` cho bất kỳ ngôn ngữ nào.
 
 ## Gắn vào CI/CD (GitHub Actions)
 
@@ -117,7 +124,7 @@ jobs:
 
 ### Lưu ý khi chạy trên CI/CD
 - Đặt `fetch-depth: 0` ở bước checkout repo chính để `--diff` có đủ lịch sử Git so sánh với nhánh đích.
-- Không đưa secret, token hay dữ liệu người dùng thật vào file cấu hình quét hoặc log CI.
+- Các giá trị biến môi trường trong `.env*` được tự động ẩn dưới dạng `***REDACTED***` khi xuất báo cáo, tuy nhiên vẫn không nên đưa dữ liệu người dùng thật vào file cấu hình quét hoặc log CI.
 
 ## Giấy phép & Miễn trừ trách nhiệm
 - Dự án được phát hành theo giấy phép **Apache License 2.0** (xem chi tiết tại `LICENSE` và `NOTICE`).
