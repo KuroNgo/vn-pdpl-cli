@@ -5,4 +5,5 @@ rules:
     severity: HIGH
     cwe: CWE-1188
     patterns:
-      - string_regex: (?i)\b(defaultConsent|optInByDefault|autoAcceptConsent|consentChecked|marketingOptIn)\s*[:=]\s*true\b
+      - string_regex: (?i)\b(default_?consent|opt_?in_?by_?default|auto_?accept_?consent|consent_?checked|marketing_?opt_?in|cookie_?consent|tracking_?consent|agreed_?to_?terms|privacy_?accepted)\b\s*(?:[:=]\s*true|=\s*ref(?:<[^>]+>)?\(\s*true\s*\))
+      - string_regex: (?i)<(?:input|UCheckbox|Checkbox)[^>]*\b(?:consent|privacy|terms|marketing|tracking)\b[^>]*\b(?:checked|defaultChecked|:checked="true"|:model-value="true")\b

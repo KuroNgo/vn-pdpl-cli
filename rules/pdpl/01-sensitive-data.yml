@@ -5,7 +5,7 @@ rules:
     severity: HIGH
     cwe: CWE-200
     patterns:
-      - string_regex: (?i)\b(gps|latitude|longitude|geo_location|user_location|current_coords)\b
+      - string_regex: (?i)\b(gps|latitude|longitude|geo_?location|user_?location|current_?coords)\b
 
   - id: pdpl_sensitive_national_id_image
     name: PDPL Sensitive National ID Card Image (Article 4.1.i)
@@ -13,7 +13,7 @@ rules:
     severity: CRITICAL
     cwe: CWE-312
     patterns:
-      - string_regex: (?i)\b(cccd_image|cmnd_image|id_card_front|id_card_back|ekyc_card|vnid_password)\b
+      - string_regex: (?i)\b(cccd_?image|cmnd_?image|id_?card_?front|id_?card_?back|ekyc_?card|vnid_?password)\b
 
   - id: pdpl_sensitive_financial_records
     name: PDPL Sensitive Financial & Payment Records (Article 4.1.k)
@@ -21,7 +21,7 @@ rules:
     severity: HIGH
     cwe: CWE-311
     patterns:
-      - string_regex: (?i)\b(bank_account|card_number|bank_transaction|payment_history|account_balance|iban|swift_code)\b
+      - string_regex: (?i)\b(bank_?account|card_?number|bank_?transaction|payment_?history|account_?balance|iban|swift_?code)\b
 
   - id: pdpl_sensitive_behavioral_tracking
     name: PDPL Sensitive Online Behavioral Tracking (Article 4.1.l)
@@ -29,4 +29,4 @@ rules:
     severity: MEDIUM
     cwe: CWE-359
     patterns:
-      - string_regex: (?i)\b(behavior_track|user_profiling|clickstream|session_replay|ad_tracking_id)\b
+      - string_regex: (?i)\b(behavior_?track|user_?profiling|clickstream|session_?replay|ad_?tracking_?id)\b

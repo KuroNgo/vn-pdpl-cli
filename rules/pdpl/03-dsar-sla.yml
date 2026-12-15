@@ -5,4 +5,5 @@ rules:
     severity: MEDIUM
     cwe: CWE-400
     patterns:
-      - string_regex: (?i)(delete|purge|erase|anonymize|retention).{0,40}\b30\b
+      - string_regex: (?i)\b(delete|purge|erase|anonymize|soft_?delete|hard_?delete|grace_?period|retention|dsar)\w*(?:days?|period|window|ttl|sla|after|delay)\b\s*[:=]\s*30\b
+      - string_regex: (?i)\b(delete|purge|erase|anonymize|soft_?delete|retention)\b.{0,40}(?:\b30\s*(?:days?|d\b|\*\s*24\s*\*\s*time\.Hour|\*\s*86400)|\b720\s*\*\s*time\.Hour|\b2592000\b|AddDate\(\s*0\s*,\s*(?:0\s*,\s*30|1\s*,\s*0)\s*\))

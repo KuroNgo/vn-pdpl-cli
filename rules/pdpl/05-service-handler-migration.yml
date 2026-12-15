@@ -1,8 +1,18 @@
 rules:
-  - id: pdpl_sensitive_id_or_bank_in_code
-    name: PDPL Sensitive ID Card or Bank Account Reference
-    description: Detects CCCD/ID card image or bank/payment account fields under Decree 356/2025/NĐ-CP Article 4.
+  - id: pdpl_sensitive_id_image_or_bank
+    name: PDPL Sensitive ID Card Image or Bank Account (Article 4)
+    description: Detects CCCD/ID card images or bank/payment intermediary accounts under Decree 356/2025/NĐ-CP Article 4.
     severity: HIGH
     cwe: CWE-200
     patterns:
-      - string_regex: (?i)\b(cccd|cmnd|id_card|bank_account|iban|swift_code|sepay_account)\b
+      - string_regex: (?i)\b(?:cccd|cmnd|id_?card)_?(?:image|img|photo|scan|front|back|mat_?truoc|mat_?sau)\b
+      - string_regex: (?i)\b(?:anh|hinh)_?(?:cccd|cmnd)\b
+      - string_regex: (?i)\b(?:bank_?account|so_?tai_?khoan|stk|card_?number|iban|swift_?code|sepay_?account)\b
+
+  - id: pdpl_basic_national_id_number
+    name: PDPL Basic National ID Number Reference (Article 3)
+    description: Detects CCCD/CMND/Passport numbers classified as basic personal data under Decree 356/2025/NĐ-CP Article 3.
+    severity: LOW
+    cwe: CWE-200
+    patterns:
+      - string_regex: (?i)\b(?:cccd|cmnd|so_?cccd|so_?cmnd|national_?id|id_?card_?number|passport_?number)\b

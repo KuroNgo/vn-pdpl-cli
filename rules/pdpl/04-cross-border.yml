@@ -1,8 +1,9 @@
 rules:
   - id: pdpl_cross_border_cloud_storage
-    name: PDPL Cross-Border Cloud Storage / Endpoint (Article 17)
-    description: Cloud storage or endpoints hosted outside Vietnam trigger cross-border transfer rules (Form 09) unless exempt under Article 41.
+    name: PDPL Cross-Border Cloud Storage & Database Endpoint (Article 17)
+    description: Cloud storage, managed databases, or endpoints hosted outside Vietnam trigger cross-border transfer rules (Form 09) unless exempt under Article 41.
     severity: MEDIUM
     cwe: CWE-200
     patterns:
-      - string_regex: (?i)(r2\.cloudflarestorage\.com|amazonaws\.com|storage\.googleapis\.com|blob\.core\.windows\.net)
+      - string_regex: (?i)(?:r2\.cloudflarestorage\.com|amazonaws\.com|storage\.googleapis\.com|blob\.core\.windows\.net|digitaloceanspaces\.com|backblazeb2\.com|mongodb\.net|firestore\.googleapis\.com|firebaseio\.com|supabase\.co|neon\.tech)
+      - string_regex: (?i)["'`](?:ap-southeast-1|ap-southeast-2|ap-northeast-1|asia-southeast1|asia-east1|us-east-1|us-east-2|us-west-1|us-west-2|eu-west-1|eu-central-1)["'`]

@@ -36,6 +36,26 @@ type EvaluationSummary struct {
 type Summary = EvaluationSummary
 type Issue = PDPLIssue
 
+type fileScope string
+
+const (
+	scopeAll      fileScope = "all"
+	scopeEnvInfra fileScope = "env_infra"
+	scopeSchema   fileScope = "schema"
+)
+
+type compiledCheck struct {
+	id          string
+	article     string
+	title       string
+	severity    string
+	remediation string
+	re          *regexp.Regexp
+	scope       fileScope
+	isSensitive bool
+	isCross     bool
+}
+
 var (
 	article4Regex           = regexp.MustCompile(`(?i)(?:^|[^\p{L}0-9])điều\s*4(?:$|[^0-9])`)
 	crossBorderArticleRegex = regexp.MustCompile(`(?i)(?:^|[^\p{L}0-9])điều\s*(?:17|18|19|20)(?:$|[^0-9])`)
@@ -69,6 +89,67 @@ var sensitivePrivacySubjects = map[string]bool{
 	"location":     true,
 	"geolocation":  true,
 	"gps":          true,
+}
+
+var builtinNonCodeChecks = []compiledCheck{
+	{
+		id:          "pdpl_env_cross_border_endpoint",
+		article:     "Điều 17",
+		title:       "Cross-Border Cloud / Database Endpoint in Config",
+		severity:    "MEDIUM",
+		remediation: "Hạ tầng lưu trữ/DB đặt ngoài Việt Nam kích hoạt nghĩa vụ đánh giá tác động chuyển dữ liệu xuyên biên giới (Mẫu số 09) trừ khi được miễn theo Điều 41.",
+		re:          regexp.MustCompile(`(?i)(?:r2\.cloudflarestorage\.com|amazonaws\.com|storage\.googleapis\.com|blob\.core\.windows\.net|digitaloceanspaces\.com|backblazeb2\.com|mongodb\.net|firestore\.googleapis\.com|firebaseio\.com|supabase\.co|neon\.tech|upstash\.io|planetscale\.com|\b(?:ap-southeast-1|ap-southeast-2|ap-northeast-1|asia-southeast1|asia-east1|us-east-1|us-east-2|us-west-1|us-west-2|eu-west-1|eu-central-1)\b)`),
+		scope:       scopeEnvInfra,
+		isCross:     true,
+	},
+	{
+		id:          "pdpl_env_cross_border_storage_key",
+		article:     "Điều 17",
+		title:       "External Cloud Storage / Region Env Variable",
+		severity:    "MEDIUM",
+		remediation: "Kiểm tra khu vực máy chủ của biến cấu hình S3/R2/Cloud Region; lưu trữ ngoài lãnh thổ Việt Nam cần kê khai Mẫu số 09 (Điều 17) nếu không thuộc diện miễn Điều 41.",
+		re:          regexp.MustCompile(`(?i)^[A-Z0-9_]*(?:S3_ENDPOINT|R2_ENDPOINT|R2_ACCOUNT_ID|AWS_REGION|GCP_REGION|CLOUDFLARE_R2)[A-Z0-9_]*\s*=`),
+		scope:       scopeEnvInfra,
+		isCross:     true,
+	},
+	{
+		id:          "pdpl_env_third_party_ai_analytics",
+		article:     "Điều 10 & Điều 17",
+		title:       "Third-Party AI / Analytics Service Key in Config",
+		severity:    "MEDIUM",
+		remediation: "Đảm bảo không gửi dữ liệu cá nhân chưa ẩn danh tới dịch vụ AI/Analytics nước ngoài và có cơ chế xin đồng ý rõ ràng (Điều 6, Điều 10).",
+		re:          regexp.MustCompile(`(?i)^[A-Z0-9_]*(?:OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|POSTHOG_KEY|MIXPANEL_TOKEN|SEGMENT_WRITE_KEY|GA_MEASUREMENT_ID|SENTRY_DSN)[A-Z0-9_]*\s*=`),
+		scope:       scopeEnvInfra,
+		isCross:     true,
+	},
+	{
+		id:          "pdpl_schema_sensitive_column",
+		article:     "Điều 4",
+		title:       "Sensitive Personal Data Column in DB Schema",
+		severity:    "HIGH",
+		remediation: "Cột dữ liệu nhạy cảm theo Điều 4 NĐ 356/2025/NĐ-CP: bắt buộc phân quyền RBAC chặt chẽ, mã hóa at-rest và làm mất quyền miễn trừ Điều 41.",
+		re:          regexp.MustCompile(`(?i)\b(?:cccd_?image|cmnd_?image|anh_?cccd|id_?card_?front|id_?card_?back|bank_?account|so_?tai_?khoan|card_?number|iban|swift_?code|bank_?transaction|latitude|longitude|gps_?coords|biometric|health_?record|medical_?history)\b`),
+		scope:       scopeSchema,
+		isSensitive: true,
+	},
+	{
+		id:          "pdpl_schema_basic_pii_column",
+		article:     "Điều 3 & Điều 12",
+		title:       "Basic Personal Data Column in DB Schema",
+		severity:    "LOW",
+		remediation: "Cột dữ liệu cá nhân cơ bản: áp dụng mã hóa lưu trữ (Điều 12) và đảm bảo quy trình xóa/trích xuất đúng hạn DSAR 10–20 ngày (Điều 5).",
+		re:          regexp.MustCompile(`(?i)\b(?:cccd|cmnd|so_?cccd|passport_?number|phone_?number|so_?dien_?thoai|date_?of_?birth|ngay_?sinh|permanent_?address|dia_?chi_?thuong_?tru)\b`),
+		scope:       scopeSchema,
+	},
+	{
+		id:          "pdpl_schema_gdpr_30_day_retention",
+		article:     "Điều 5",
+		title:       "30-Day Retention/Purge Interval in DB Schema (Exceeds 20-Day DSAR SLA)",
+		severity:    "MEDIUM",
+		remediation: "Điều chỉnh chu kỳ xóa/ẩn danh dữ liệu xuống tối đa 20 ngày để đáp ứng SLA xóa dữ liệu theo Điều 5 Nghị định 356/2025/NĐ-CP.",
+		re:          regexp.MustCompile(`(?i)(?:interval\s*['"]30\s*days?['"]|\b(?:retention|delete_?after|purge_?after|grace_?period)_?days\b\s*[:=]\s*30\b)`),
+		scope:       scopeSchema,
+	},
 }
 
 func Evaluate(target string, report *bearer.Report, cfg *config.ProjectConfig) (*EvaluationSummary, error) {
@@ -213,19 +294,13 @@ func runCustomProjectChecks(target string, cfg *config.ProjectConfig, disabled m
 
 	var issues []PDPLIssue
 	var hasSensitive, hasCrossBorder bool
-
-	type compiledCheck struct {
-		id          string
-		article     string
-		title       string
-		severity    string
-		remediation string
-		re          *regexp.Regexp
-		isSensitive bool
-		isCross     bool
-	}
-
 	var checks []compiledCheck
+
+	for _, bc := range builtinNonCodeChecks {
+		if !disabled[bc.id] {
+			checks = append(checks, bc)
+		}
+	}
 
 	if !disabled["pdpl_custom_sensitive_terms"] {
 		for _, term := range cfg.ExtraSensitiveTerms {
@@ -244,6 +319,7 @@ func runCustomProjectChecks(target string, cfg *config.ProjectConfig, disabled m
 				severity:    "HIGH",
 				remediation: "Kiểm tra phân quyền, mã hóa và thông báo dữ liệu nhạy cảm cho trường dữ liệu tùy chỉnh này.",
 				re:          re,
+				scope:       scopeAll,
 				isSensitive: true,
 			})
 		}
@@ -276,6 +352,7 @@ func runCustomProjectChecks(target string, cfg *config.ProjectConfig, disabled m
 			severity:    sev,
 			remediation: rem,
 			re:          re,
+			scope:       scopeAll,
 			isSensitive: article4Regex.MatchString(art),
 			isCross:     crossBorderArticleRegex.MatchString(art),
 		})
@@ -285,23 +362,34 @@ func runCustomProjectChecks(target string, cfg *config.ProjectConfig, disabled m
 		return nil, false, false, nil
 	}
 
+	skipDirs := map[string]bool{
+		".git": true, "vendor": true, "node_modules": true, "bin": true,
+		".idea": true, "test_fixture": true, "dist": true, "build": true,
+		".next": true, ".nuxt": true, ".output": true, "venv": true,
+		".venv": true, "__pycache__": true, ".tmp-pdpl": true,
+	}
+
 	err := filepath.Walk(target, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return nil
 		}
 		base := filepath.Base(path)
 		if info.IsDir() {
-			if base == ".git" || base == "vendor" || base == "node_modules" || base == "bin" || base == ".idea" || base == "test_fixture" {
+			if skipDirs[base] {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if base == ".pdpl.yml" || base == ".pdpl.example.yml" || strings.HasSuffix(base, "_test.go") {
+		if shouldSkipFile(path, base, info.Size()) {
 			return nil
 		}
-		if info.Size() > 2*1024*1024 {
-			return nil
+
+		relPath, relErr := filepath.Rel(target, path)
+		if relErr != nil {
+			relPath = path
 		}
+		relPath = filepath.ToSlash(relPath)
+		currentScope := detectFileScope(base)
 
 		content, readErr := os.ReadFile(path)
 		if readErr != nil {
@@ -315,6 +403,9 @@ func runCustomProjectChecks(target string, cfg *config.ProjectConfig, disabled m
 				continue
 			}
 			for _, chk := range checks {
+				if chk.scope != scopeAll && chk.scope != currentScope {
+					continue
+				}
 				if chk.re.MatchString(line) {
 					sev := chk.severity
 					if ov, ok := cfg.SeverityOverrides[chk.id]; ok && strings.TrimSpace(ov) != "" {
@@ -326,15 +417,16 @@ func runCustomProjectChecks(target string, cfg *config.ProjectConfig, disabled m
 					if chk.isCross {
 						hasCrossBorder = true
 					}
+					safeSnippet := sanitizeSnippet(base, codeLine)
 					issues = append(issues, PDPLIssue{
 						RuleID:      chk.id,
 						Article:     chk.article,
 						Title:       chk.title,
 						Severity:    sev,
-						File:        path,
+						File:        relPath,
 						Line:        idx + 1,
-						Code:        codeLine,
-						Snippet:     codeLine,
+						Code:        safeSnippet,
+						Snippet:     safeSnippet,
 						Remediation: chk.remediation,
 					})
 				}
@@ -347,6 +439,54 @@ func runCustomProjectChecks(target string, cfg *config.ProjectConfig, disabled m
 	}
 
 	return issues, hasSensitive, hasCrossBorder, nil
+}
+
+func detectFileScope(baseName string) fileScope {
+	lower := strings.ToLower(baseName)
+	if lower == ".env" || strings.HasPrefix(lower, ".env.") || strings.HasSuffix(lower, ".env") {
+		return scopeEnvInfra
+	}
+	switch filepath.Ext(lower) {
+	case ".sql", ".prisma":
+		return scopeSchema
+	case ".yml", ".yaml", ".toml", ".tf", ".hcl", ".ini", ".conf":
+		return scopeEnvInfra
+	default:
+		return scopeAll
+	}
+}
+
+func shouldSkipFile(fullPath, baseName string, size int64) bool {
+	if size == 0 || size > 2*1024*1024 {
+		return true
+	}
+	lower := strings.ToLower(baseName)
+	if lower == ".pdpl.yml" || lower == ".pdpl.example.yml" ||
+		lower == "package-lock.json" || lower == "pnpm-lock.yaml" ||
+		lower == "yarn.lock" || lower == "go.sum" || lower == "cargo.lock" ||
+		strings.HasSuffix(lower, "_test.go") {
+		return true
+	}
+	if strings.Contains(filepath.ToSlash(fullPath), "rules/pdpl/") {
+		return true
+	}
+	return false
+}
+
+func sanitizeSnippet(baseName, codeLine string) string {
+	lower := strings.ToLower(baseName)
+	isEnv := lower == ".env" || strings.HasPrefix(lower, ".env.") || strings.HasSuffix(lower, ".env")
+	if !isEnv {
+		return codeLine
+	}
+	if idx := strings.Index(codeLine, "="); idx != -1 {
+		key := strings.TrimSpace(codeLine[:idx])
+		val := strings.TrimSpace(codeLine[idx+1:])
+		if val != "" && !strings.HasPrefix(val, "${") {
+			return key + "=***REDACTED***"
+		}
+	}
+	return codeLine
 }
 
 func isCommentLine(trimmedLine string) bool {
@@ -366,13 +506,15 @@ func evaluateArticle41(cfg *config.ProjectConfig, hasSensitive, hasCrossBorder b
 	var filings []string
 	var reasons []string
 
+	entitySize := strings.ToLower(strings.TrimSpace(cfg.EntitySize))
+	if entitySize == "medium" || entitySize == "large" || entitySize == "enterprise" {
+		reasons = append(reasons, fmt.Sprintf("Quy mô tổ chức (%s) không thuộc nhóm doanh nghiệp nhỏ/siêu nhỏ/startup", cfg.EntitySize))
+	}
+
 	if hasSensitive {
 		reasons = append(reasons, "Có dấu hiệu trực tiếp xử lý dữ liệu cá nhân nhạy cảm (Điều 4)")
 		filings = append(filings, "Hồ sơ đánh giá tác động xử lý dữ liệu cá nhân - Mẫu số 10 (nộp Cục A05 trong 60 ngày)")
 		filings = append(filings, "Quyết định chỉ định nhân sự/bộ phận bảo vệ dữ liệu cá nhân - DPO (Điều 13)")
-	}
-	if hasCrossBorder {
-		filings = append(filings, "Hồ sơ đánh giá tác động chuyển dữ liệu cá nhân ra nước ngoài - Mẫu số 09 (nộp Cục A05 trong 60 ngày)")
 	}
 	if cfg.IsDataProcessorB2B {
 		reasons = append(reasons, "Hoạt động cung cấp dịch vụ xử lý dữ liệu cá nhân thay mặt bên khác (B2B)")
@@ -385,12 +527,19 @@ func evaluateArticle41(cfg *config.ProjectConfig, hasSensitive, hasCrossBorder b
 	}
 
 	if len(reasons) == 0 {
+		if hasCrossBorder {
+			filings = append(filings, "Được miễn/hoãn nộp Mẫu số 09 (chuyển dữ liệu xuyên biên giới) trong 5 năm theo Điều 41, nhưng vẫn cần lưu hợp đồng/cam kết bảo vệ dữ liệu với nhà cung cấp hạ tầng.")
+		}
 		filings = append(filings, "Vẫn phải tuân thủ xin Consent (Điều 6), SLA DSAR (Điều 5) và bảo mật dữ liệu (Điều 12).")
 		return "ĐƯỢC MIỄN / HOÃN THỦ TỤC HÀNH CHÍNH (Điều 41: miễn DPIA & DPO)", filings
 	}
 
+	if hasCrossBorder {
+		filings = append(filings, "Hồ sơ đánh giá tác động chuyển dữ liệu cá nhân ra nước ngoài - Mẫu số 09 (nộp Cục A05 trong 60 ngày)")
+	}
 	if len(filings) == 0 {
-		filings = append(filings, "Rà soát hồ sơ đánh giá tác động và nghĩa vụ bảo vệ dữ liệu theo Nghị định 356/2025/NĐ-CP.")
+		filings = append(filings, "Hồ sơ đánh giá tác động xử lý dữ liệu cá nhân - Mẫu số 10 (nộp Cục A05 trong 60 ngày)")
+		filings = append(filings, "Quyết định chỉ định nhân sự/bộ phận bảo vệ dữ liệu cá nhân - DPO (Điều 13)")
 	}
 
 	return fmt.Sprintf("KHÔNG ĐƯỢC MIỄN ĐIỀU 41 (%s)", strings.Join(reasons, "; ")), filings
