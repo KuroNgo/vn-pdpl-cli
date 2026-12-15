@@ -59,6 +59,7 @@ type compiledCheck struct {
 var (
 	article4Regex           = regexp.MustCompile(`(?i)(?:^|[^\p{L}0-9])điều\s*4(?:$|[^0-9])`)
 	crossBorderArticleRegex = regexp.MustCompile(`(?i)(?:^|[^\p{L}0-9])điều\s*(?:17|18|19|20)(?:$|[^0-9])`)
+	ignoreDirectiveRegex    = regexp.MustCompile(`(?i)(?://|#|--|/\*|<!--)\s*pdpl-ignore(?:\s*:\s*([a-zA-Z0-9_,\s*-]+))?`)
 )
 
 var basicPrivacySubjects = map[string]bool{
@@ -166,10 +167,19 @@ func Evaluate(target string, report *bearer.Report, cfg *config.ProjectConfig) (
 		ProjectName: cfg.ProjectName,
 	}
 
+	fileLinesCache := make(map[string][]string)
+
 	if report != nil {
 		for _, f := range report.AllFindings() {
 			if disabled[f.ID] {
 				continue
+			}
+
+			if f.Filename != "" && f.LineNumber > 0 {
+				lines := loadFileLines(target, f.Filename, fileLinesCache)
+				if isLineIgnored(lines, f.LineNumber-1, f.ID) {
+					continue
+				}
 			}
 
 			article, sev, remediation, isSensitive, isCrossBorder := classifyFinding(f, cfg)
@@ -195,7 +205,7 @@ func Evaluate(target string, report *bearer.Report, cfg *config.ProjectConfig) (
 		}
 	}
 
-	customIssues, customSensitive, customCrossBorder, err := runCustomProjectChecks(target, cfg, disabled)
+	customIssues, customSensitive, customCrossBorder, err := runCustomProjectChecks(target, cfg, disabled, fileLinesCache)
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +297,7 @@ func mapRuleToDecree356(ruleID, fallbackSev string) (article, sev, remediation s
 	}
 }
 
-func runCustomProjectChecks(target string, cfg *config.ProjectConfig, disabled map[string]bool) ([]PDPLIssue, bool, bool, error) {
+func runCustomProjectChecks(target string, cfg *config.ProjectConfig, disabled map[string]bool, cache map[string][]string) ([]PDPLIssue, bool, bool, error) {
 	if target == "" {
 		return nil, false, false, nil
 	}
@@ -391,12 +401,11 @@ func runCustomProjectChecks(target string, cfg *config.ProjectConfig, disabled m
 		relPath = filepath.ToSlash(relPath)
 		currentScope := detectFileScope(base)
 
-		content, readErr := os.ReadFile(path)
-		if readErr != nil {
+		lines := loadFileLines(target, relPath, cache)
+		if len(lines) == 0 {
 			return nil
 		}
 
-		lines := strings.Split(string(content), "\n")
 		for idx, line := range lines {
 			codeLine := strings.TrimSpace(line)
 			if isCommentLine(codeLine) {
@@ -404,6 +413,9 @@ func runCustomProjectChecks(target string, cfg *config.ProjectConfig, disabled m
 			}
 			for _, chk := range checks {
 				if chk.scope != scopeAll && chk.scope != currentScope {
+					continue
+				}
+				if isLineIgnored(lines, idx, chk.id) {
 					continue
 				}
 				if chk.re.MatchString(line) {
@@ -439,6 +451,71 @@ func runCustomProjectChecks(target string, cfg *config.ProjectConfig, disabled m
 	}
 
 	return issues, hasSensitive, hasCrossBorder, nil
+}
+
+func loadFileLines(target, filename string, cache map[string][]string) []string {
+	cleanName := filepath.Clean(filename)
+	if lines, ok := cache[cleanName]; ok {
+		return lines
+	}
+
+	fullPath := cleanName
+	if !filepath.IsAbs(fullPath) && target != "" {
+		fullPath = filepath.Join(target, cleanName)
+	}
+
+	content, err := os.ReadFile(fullPath)
+	if err != nil {
+		cache[cleanName] = nil
+		return nil
+	}
+
+	lines := strings.Split(string(content), "\n")
+	cache[cleanName] = lines
+	return lines
+}
+
+func isLineIgnored(lines []string, lineIdx int, ruleID string) bool {
+	if len(lines) == 0 || lineIdx < 0 || lineIdx >= len(lines) {
+		return false
+	}
+
+	targetRule := strings.ToLower(strings.TrimSpace(ruleID))
+	if matchesIgnoreDirective(lines[lineIdx], targetRule) {
+		return true
+	}
+
+	for i := lineIdx - 1; i >= 0; i-- {
+		trimmed := strings.TrimSpace(lines[i])
+		if trimmed == "" || !isCommentLine(trimmed) {
+			break
+		}
+		if matchesIgnoreDirective(trimmed, targetRule) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func matchesIgnoreDirective(line, targetRule string) bool {
+	matches := ignoreDirectiveRegex.FindAllStringSubmatch(line, -1)
+	for _, m := range matches {
+		if len(m) < 2 {
+			continue
+		}
+		rawRules := strings.TrimSpace(m[1])
+		if rawRules == "" || rawRules == "*" {
+			return true
+		}
+		for _, part := range strings.Split(rawRules, ",") {
+			id := strings.ToLower(strings.TrimSpace(part))
+			if id == "*" || (id != "" && id == targetRule) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func detectFileScope(baseName string) fileScope {
@@ -496,7 +573,8 @@ func isCommentLine(trimmedLine string) bool {
 	if strings.HasPrefix(trimmedLine, "//") ||
 		strings.HasPrefix(trimmedLine, "#") ||
 		strings.HasPrefix(trimmedLine, "/*") ||
-		strings.HasPrefix(trimmedLine, "*") {
+		strings.HasPrefix(trimmedLine, "*") ||
+		strings.HasPrefix(trimmedLine, "<!--") {
 		return true
 	}
 	return strings.HasPrefix(trimmedLine, "--") && !strings.HasPrefix(trimmedLine, "---")
