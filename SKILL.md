@@ -78,8 +78,8 @@ Use line-level `pdpl-ignore` directives rather than disabling rules globally so 
   merchant_settlement_bank_account VARCHAR(64),
   ```
 - **Multiple rule IDs on one line:** Separate IDs with commas:
-  ```go
- // pdpl-ignore: pdpl_env_cross_border_endpoint, pdpl_env_cross_border_storage_key
+  ```text
+  // pdpl-ignore: pdpl_env_cross_border_endpoint, pdpl_env_cross_border_storage_key
   ```
 - **Project-wide configuration (`.pdpl.yml`):** Use `disabled_rules` or `severity_overrides` only when an entire rule category does not apply anywhere in the project.
 
