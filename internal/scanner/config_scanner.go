@@ -49,36 +49,37 @@ var (
 	crossBorderArticleRegex  = regexp.MustCompile(`(?i)(?:^|[^\p{L}0-9])điều\s*(?:17|18|19|20)(?:$|[^0-9])`)
 	ignoreDirectiveRegex     = regexp.MustCompile(`(?i)(?://|#|--|/\*|<!--)\s*pdpl-ignore(?:\s*:\s*([a-zA-Z0-9_,\s*-]+))?`)
 	fileIgnoreDirectiveRegex = regexp.MustCompile(`(?i)(?://|#|--|/\*|<!--)\s*pdpl-ignore-file(?:\s*:\s*([a-zA-Z0-9_,\s*-]+))?`)
+	sensitiveSecretKeyRegex  = regexp.MustCompile(`(?i)(?:secret|token|password|pass|api_?key|private_?key|dsn|dns|uri)`)
 )
 
 var builtinNonCodeRules = []compiledRule{
 	{
 		id:          "pdpl_env_cross_border_endpoint",
 		article:     "Điều 17",
-		title:       "Cross-Border Cloud / Database Endpoint in Config",
+		title:       "Cross-Border Cloud / Database Endpoint in Config or Code",
 		severity:    "MEDIUM",
 		remediation: "Hạ tầng lưu trữ/DB đặt ngoài Việt Nam kích hoạt nghĩa vụ đánh giá tác động chuyển dữ liệu xuyên biên giới (Mẫu số 09) trừ khi được miễn theo Điều 41.",
 		re:          regexp.MustCompile(`(?i)(?:r2\.cloudflarestorage\.com|amazonaws\.com|storage\.googleapis\.com|blob\.core\.windows\.net|digitaloceanspaces\.com|backblazeb2\.com|mongodb\.net|firestore\.googleapis\.com|firebaseio\.com|supabase\.co|neon\.tech|upstash\.io|planetscale\.com|\b(?:ap-southeast-1|ap-southeast-2|ap-northeast-1|asia-southeast1|asia-east1|us-east-1|us-east-2|us-west-1|us-west-2|eu-west-1|eu-central-1)\b)`),
-		scope:       scopeEnvInfra,
+		scope:       scopeAll,
 		isCross:     true,
 	},
 	{
 		id:          "pdpl_env_cross_border_storage_key",
 		article:     "Điều 17",
-		title:       "External Cloud Storage / Region Env Variable",
+		title:       "External Cloud Storage / Database Config Block or Variable",
 		severity:    "MEDIUM",
-		remediation: "Kiểm tra khu vực máy chủ của biến cấu hình S3/R2/Cloud Region; lưu trữ ngoài lãnh thổ Việt Nam cần kê khai Mẫu số 09 (Điều 17) nếu không thuộc diện miễn Điều 41.",
-		re:          regexp.MustCompile(`(?i)^[A-Z0-9_]*(?:S3_ENDPOINT|R2_ENDPOINT|R2_ACCOUNT_ID|AWS_REGION|GCP_REGION|CLOUDFLARE_R2)[A-Z0-9_]*\s*=`),
+		remediation: "Kiểm tra khu vực máy chủ của dịch vụ lưu trữ/DB nước ngoài (R2/S3/Firebase/GCP); lưu trữ ngoài lãnh thổ Việt Nam cần kê khai Mẫu số 09 (Điều 17) nếu không thuộc diện miễn Điều 41.",
+		re:          regexp.MustCompile(`(?i)(?:^\s*["']?[A-Z0-9_]*(?:S3_ENDPOINT|R2_ENDPOINT|R2_ACCOUNT_ID|CF_ACCOUNT_ID|CLOUDFLARE_ACCOUNT_ID|CLOUDFLARE_R2|STORAGE_ENDPOINT|BUCKET_ENDPOINT|AWS_REGION|GCP_REGION|GCP_PROJECT_ID|GOOGLE_CLOUD_PROJECT|FIRESTORE_PROJECT_ID)[A-Z0-9_]*["']?\s*[:=]|^\s*["']?(?:cloudflare_?r2|firebase|firestore|aws_?s3|google_?cloud|gcs)["']?\s*:\s*\{)`),
 		scope:       scopeEnvInfra,
 		isCross:     true,
 	},
 	{
 		id:          "pdpl_env_third_party_ai_analytics",
 		article:     "Điều 10 & Điều 17",
-		title:       "Third-Party AI / Analytics Service Key in Config",
+		title:       "Third-Party Foreign SaaS / AI / Payment / Email Service in Config",
 		severity:    "MEDIUM",
-		remediation: "Đảm bảo không gửi dữ liệu cá nhân chưa ẩn danh tới dịch vụ AI/Analytics nước ngoài và có cơ chế xin đồng ý rõ ràng (Điều 6, Điều 10).",
-		re:          regexp.MustCompile(`(?i)^[A-Z0-9_]*(?:OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|POSTHOG_KEY|MIXPANEL_TOKEN|SEGMENT_WRITE_KEY|GA_MEASUREMENT_ID|SENTRY_DSN)[A-Z0-9_]*\s*=`),
+		remediation: "Đảm bảo không gửi dữ liệu cá nhân chưa ẩn danh tới dịch vụ bên thứ ba nước ngoài (AI, Email, Payment, Telemetry, OAuth) và có cơ chế xin đồng ý rõ ràng (Điều 6, Điều 10, Điều 17).",
+		re:          regexp.MustCompile(`(?i)(?:^\s*["']?[A-Z0-9_]*(?:OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|POSTHOG_KEY|MIXPANEL_TOKEN|SEGMENT_WRITE_KEY|GA_MEASUREMENT_ID|SENTRY_DSN|RESEND_API_KEY|BREVO_API_KEY|SENDGRID_API_KEY|MAILGUN_API_KEY|STRIPE_SECRET_KEY|PAYPAL_CLIENT_ID)[A-Z0-9_]*["']?\s*[:=]|^\s*["']?(?:sentry|resend|sendgrid|mailgun|postmark|brevo|stripe|paypal|google_?oauth2?|turnstile|posthog|mixpanel|segment|openai|anthropic|gemini)["']?\s*:\s*\{)`),
 		scope:       scopeEnvInfra,
 		isCross:     true,
 	},
@@ -119,7 +120,7 @@ var skipDirs = map[string]bool{
 	".venv": true, "__pycache__": true, ".tmp-pdpl": true, ".github": true,
 }
 
-// ScanProject quét toàn bộ cấu hình hạ tầng (.env, YAML, Terraform), schema DB (.sql, .prisma)
+// ScanProject quét toàn bộ cấu hình hạ tầng (.env, YAML, JSON, Terraform), schema DB (.sql, .prisma)
 // và các trường dữ liệu nhạy cảm/custom regex trên toàn bộ cây thư mục dự án.
 func ScanProject(targetDir string, cfg *config.ProjectConfig, skipGlobs ...string) ([]ConfigFinding, error) {
 	if targetDir == "" {
@@ -316,13 +317,15 @@ func mergeSensitiveTerms(builtinTerms, extraTerms []string) []string {
 
 func detectFileScope(baseName string) fileScope {
 	lower := strings.ToLower(baseName)
-	if lower == ".env" || strings.HasPrefix(lower, ".env.") || strings.HasSuffix(lower, ".env") {
+	if lower == ".env" || lower == "env" ||
+		strings.HasPrefix(lower, ".env.") || strings.HasPrefix(lower, "env.") ||
+		strings.HasSuffix(lower, ".env") {
 		return scopeEnvInfra
 	}
 	switch filepath.Ext(lower) {
 	case ".sql", ".prisma":
 		return scopeSchema
-	case ".yml", ".yaml", ".toml", ".tf", ".hcl", ".ini", ".conf":
+	case ".yml", ".yaml", ".toml", ".tf", ".hcl", ".ini", ".conf", ".json":
 		return scopeEnvInfra
 	default:
 		return scopeAll
@@ -335,8 +338,11 @@ func shouldSkipFile(fullPath, baseName string, size int64, skipGlobs []string) b
 	}
 	lower := strings.ToLower(baseName)
 	if lower == ".pdpl.yml" || lower == ".pdpl.example.yml" ||
-		lower == "package-lock.json" || lower == "pnpm-lock.yaml" ||
-		lower == "yarn.lock" || lower == "go.sum" || lower == "cargo.lock" ||
+		lower == "package.json" || lower == "package-lock.json" ||
+		lower == "tsconfig.json" || lower == "jsconfig.json" ||
+		lower == "components.json" || lower == "manifest.json" ||
+		lower == "pnpm-lock.yaml" || lower == "yarn.lock" ||
+		lower == "go.sum" || lower == "cargo.lock" ||
 		strings.HasSuffix(lower, "_test.go") {
 		return true
 	}
@@ -358,15 +364,29 @@ func shouldSkipFile(fullPath, baseName string, size int64, skipGlobs []string) b
 
 func sanitizeSnippet(baseName, codeLine string) string {
 	lower := strings.ToLower(baseName)
-	isEnv := lower == ".env" || strings.HasPrefix(lower, ".env.") || strings.HasSuffix(lower, ".env")
-	if !isEnv {
+	isEnv := lower == ".env" || lower == "env" ||
+		strings.HasPrefix(lower, ".env.") || strings.HasPrefix(lower, "env.") ||
+		strings.HasSuffix(lower, ".env")
+	if isEnv {
+		if idx := strings.Index(codeLine, "="); idx != -1 {
+			key := strings.TrimSpace(codeLine[:idx])
+			val := strings.TrimSpace(codeLine[idx+1:])
+			if val != "" && !strings.HasPrefix(val, "${") {
+				return key + "=***REDACTED***"
+			}
+		}
 		return codeLine
 	}
-	if idx := strings.Index(codeLine, "="); idx != -1 {
-		key := strings.TrimSpace(codeLine[:idx])
-		val := strings.TrimSpace(codeLine[idx+1:])
-		if val != "" && !strings.HasPrefix(val, "${") {
-			return key + "=***REDACTED***"
+
+	ext := filepath.Ext(lower)
+	if (ext == ".json" || ext == ".yml" || ext == ".yaml") && strings.Contains(codeLine, ":") {
+		idx := strings.Index(codeLine, ":")
+		keyPart := strings.TrimSpace(codeLine[:idx])
+		valPart := strings.TrimSpace(strings.TrimSuffix(codeLine[idx+1:], ","))
+		if sensitiveSecretKeyRegex.MatchString(keyPart) &&
+			valPart != "" && valPart != `""` && valPart != "''" &&
+			valPart != "{" && valPart != "[" && !strings.Contains(valPart, "${") {
+			return keyPart + ": ***REDACTED***"
 		}
 	}
 	return codeLine
