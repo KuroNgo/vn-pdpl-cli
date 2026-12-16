@@ -1,5 +1,5 @@
 # Cấu hình mẫu đối chiếu Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 & Nghị định 356/2025/NĐ-CP
-# Sao chép thành .pdpl.yml tại thư mục gốc dự án hoặc tạo nhanh bằng lệnh: pdpi init
+# Sao chép thành .pdpl.yml tại thư mục gốc dự án hoặc tạo nhanh bằng lệnh: pdpl init
 # Tài liệu: https://github.com/KuroNgo/vn-pdpl-cli
 
 project_name: my-saas-app
