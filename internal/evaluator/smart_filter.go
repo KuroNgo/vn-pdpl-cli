@@ -55,11 +55,6 @@ func (sf *SmartFilter) ShouldSuppress(iss PDPLIssue) bool {
 		return true
 	}
 
-	// 4. Bỏ qua endpoint Telemetry (OTel/Grafana) nếu file cấu hình đã có bộ lọc xóa IP/email
-	if iss.RuleID == "pdpl_env_cross_border_endpoint" && sf.isSanitizedTelemetryConfig(iss.File, pathLower, ctxLower) {
-		return true
-	}
-
 	return false
 }
 
@@ -126,26 +121,6 @@ func isCorporateEntityBankContext(pathLower, ctxLower string) bool {
 	hasCorporate := containsAny(pathLower, corporateSignals) || containsAny(ctxLower, corporateSignals)
 	hasPersonal := containsAny(ctxLower, personalSignals)
 	return hasCorporate && !hasPersonal
-}
-
-func (sf *SmartFilter) isSanitizedTelemetryConfig(relFile, pathLower, ctxLower string) bool {
-	telemetrySignals := []string{"otel", "grafana.net", "jaeger", "tempo", "prometheus", "datadog", "newrelic", "sentry"}
-	if !containsAny(pathLower, telemetrySignals) && !containsAny(ctxLower, telemetrySignals) {
-		return false
-	}
-
-	lines := sf.loadFileLines(relFile)
-	if len(lines) == 0 {
-		return false
-	}
-	fullText := strings.ToLower(strings.Join(lines, "\n"))
-
-	hasProcessor := strings.Contains(fullText, "attributes/") || strings.Contains(fullText, "redaction")
-	stripsIP := containsAny(fullText, []string{"client.address", "http.client_ip", "net.peer.ip", "network.peer.address"})
-	stripsEmail := containsAny(fullText, []string{"user.email", "enduser.id", "user_email"})
-	hasDeleteAction := strings.Contains(fullText, "action: delete") || strings.Contains(fullText, "action: hash")
-
-	return hasProcessor && hasDeleteAction && (stripsIP || stripsEmail)
 }
 
 func (sf *SmartFilter) readContextWindow(relFile string, lineNum, radius int) string {

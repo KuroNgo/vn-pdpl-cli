@@ -24,19 +24,12 @@ type BankAccount struct {
 		t.Fatal(err)
 	}
 
-	// 2. Tạo file OTel Collector đã gắn processor xóa IP/Email
+	// 2. Tạo file OTel Collector trỏ ra hạ tầng ngoài Việt Nam
 	otelFile := filepath.Join("deploy", "otel-collector-config.yaml")
 	if err := os.MkdirAll(filepath.Join(tmp, "deploy"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	otelSrc := `processors:
-  attributes/pii_filter:
-    actions:
-      - key: http.client_ip
-        action: delete
-      - key: user.email
-        action: delete
-exporters:
+	otelSrc := `exporters:
   otlphttp/grafana:
     endpoint: "https://otlp-gateway-prod-ap-southeast-1.grafana.net/otlp"`
 	if err := os.WriteFile(filepath.Join(tmp, otelFile), []byte(otelSrc), 0o644); err != nil {
@@ -60,15 +53,15 @@ exporters:
 			File:     "src/modules/tenant_service/components/settings/DisplayFontSettingsCard.vue",
 			Line:     0,
 		},
-		// Cảnh báo giả 3: Endpoint OTel đã lọc sạch PII -> phải được lọc bỏ
+		// Cảnh báo thật 1: Endpoint OTel đặt tại ap-southeast-1 -> phải giữ lại để ghi nhận Điều 17
 		{
 			RuleID:   "pdpl_env_cross_border_endpoint",
 			Severity: "MEDIUM",
 			File:     otelFile,
-			Line:     9,
+			Line:     3,
 			Snippet:  `endpoint: "https://otlp-gateway-prod-ap-southeast-1.grafana.net/otlp"`,
 		},
-		// Cảnh báo thật: Tài khoản ngân hàng cá nhân của người dùng -> phải giữ lại
+		// Cảnh báo thật 2: Tài khoản ngân hàng cá nhân của người dùng -> phải giữ lại
 		{
 			RuleID:   "pdpl_custom_sensitive_terms",
 			Severity: "HIGH",
@@ -79,10 +72,7 @@ exporters:
 	}
 
 	got := sf.Apply(findings)
-	if len(got) != 1 {
-		t.Fatalf("expected 1 true finding after smart filter, got %d: %+v", len(got), got)
-	}
-	if got[0].File != "internal/services/kyc/payout.go" {
-		t.Fatalf("unexpected surviving finding: %+v", got[0])
+	if len(got) != 2 {
+		t.Fatalf("expected 2 true findings after smart filter, got %d: %+v", len(got), got)
 	}
 }
