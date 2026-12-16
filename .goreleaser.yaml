@@ -1,11 +1,11 @@
 version: 2
 
-project_name: pdpi
+project_name: pdpl
 
 builds:
-  - id: pdpi
-    main: ./cmd/pdpi
-    binary: pdpi
+  - id: pdpl
+    main: ./cmd/pdpl
+    binary: pdpl
     env:
       - CGO_ENABLED=0
     goos:
