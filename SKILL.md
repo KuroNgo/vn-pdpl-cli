@@ -1,42 +1,42 @@
 ---
-name: pdpi-audit
-description: Run and remediate Vietnam PDPL (Law 91/2025/QH15 and Decree 356/2025/ND-CP) static compliance audits step by step using the pdpi CLI (vn-pdpl-cli). Use whenever scanning a codebase, .env, or SQL/Prisma schema with pdpi, make pdpl-check, or make pdpl-diff, triaging PDPL findings, configuring .pdpl.yml, or adding pdpl-ignore directives.
+name: pdpl-audit
+description: Run and remediate Vietnam PDPL (Law 91/2025/QH15 and Decree 356/2025/ND-CP) static compliance audits step by step using the pdpl CLI (vn-pdpl-cli). Use whenever scanning a codebase, .env, or SQL/Prisma schema with pdpl, make pdpl-check, or make pdpl-diff, triaging PDPL findings, configuring .pdpl.yml, or adding pdpl-ignore directives.
 ---
 
 # PDPI CLI Audit & Remediation Workflow
 
-Execute static compliance audits for Vietnam's Personal Data Protection Law (Law 91/2025/QH15) and Decree 356/2025/ND-CP using `pdpi`, then triage, remediate, or suppress findings systematically.
+Execute static compliance audits for Vietnam's Personal Data Protection Law (Law 91/2025/QH15) and Decree 356/2025/ND-CP using `pdpl`, then triage, remediate, or suppress findings systematically.
 
 ## When to Use
 
-- Running `pdpi`, `make pdpl-check`, or `make pdpl-diff` on a backend, frontend, or monorepo codebase.
+- Running `pdpl`, `make pdpl-check`, or `make pdpl-diff` on a backend, frontend, or monorepo codebase.
 - Triaging CLI or JSON findings across Go, TypeScript/Vue, `.env*`, infrastructure configs, and `.sql`/`.prisma` schemas.
 - Deciding whether to fix a violation in code/schema or suppress a verified false positive with `pdpl-ignore` or `.pdpl.yml`.
 - Verifying whether a project preserves its startup/SME administrative exemption under Article 41.
 
 ## Step 1: Verify Tooling and `.pdpl.yml`
 
-1. Confirm `bearer` and `pdpi` are available in `PATH` (or run `make pdpl-install` if the repository Makefile defines it).
-2. Check whether `.pdpl.yml` exists in the repository root. If missing, run `pdpi init` and verify the baseline metadata:
+1. Confirm `bearer` and `pdpl` are available in `PATH` (or run `make pdpl-install` if the repository Makefile defines it).
+2. Check whether `.pdpl.yml` exists in the repository root. If missing, run `pdpl init` and verify the baseline metadata:
     - `entity_size`: `micro`, `small`, `startup`, `medium`, `large`, or `enterprise`.
     - `is_data_processor_b2b`: `true` only when the product processes personal data commercially on behalf of third-party controllers (Article 21).
     - `estimated_subjects`: estimated cumulative data subjects (statutory threshold is `100000`).
 
 ## Step 2: Run the Compliance Scan
 
-Prefer repository Makefile targets (`make pdpl-diff` or `make pdpl-check`) when available so project-specific `--skip-path` flags (such as `*.pb.go` or `*_swagger.json`) are applied automatically. Otherwise, run `pdpi` directly:
+Prefer repository Makefile targets (`make pdpl-diff` or `make pdpl-check`) when available so project-specific `--skip-path` flags (such as `*.pb.go` or `*_swagger.json`) are applied automatically. Otherwise, run `pdpl` directly:
 
 - **Pre-push or PR incremental check:**
   ```bash
-  pdpi --target . --diff --fail-on-high
+  pdpl --target . --diff --fail-on-high
   ```
 - **Full repository audit (source code, `.env*`, configs, and DB schemas):**
   ```bash
-  pdpi --target .
+  pdpl --target .
   ```
 - **Machine-readable JSON output for batch triage:**
   ```bash
-  pdpi --target . --format json > pdpl-report.json
+  pdpl --target . --format json > pdpl-report.json
   ```
 
 ## Step 3: Evaluate Top-Level Summary & Article 41 Status
@@ -85,12 +85,12 @@ Use line-level `pdpl-ignore` directives rather than disabling rules globally so 
 
 ## Step 6: Re-Verify and Clean Up
 
-1. Re-run `pdpi --target . --diff --fail-on-high` (or `make pdpl-diff`) and confirm exit code `0`.
+1. Re-run `pdpl --target . --diff --fail-on-high` (or `make pdpl-diff`) and confirm exit code `0`.
 2. Remove any temporary JSON report artifacts (such as `pdpl-report.json`) before committing.
-3. Keep raw `.env` values out of commit messages or custom logs (`pdpi` masks `.env*` values as `***REDACTED***` in its own output).
+3. Keep raw `.env` values out of commit messages or custom logs (`pdpl` masks `.env*` values as `***REDACTED***` in its own output).
 
 ## Gotchas
 
 - **Avoid global `disabled_rules` for single-line false positives:** Disabling `pdpl_env_cross_border_endpoint` or `pdpl_schema_sensitive_column` in `.pdpl.yml` hides real leaks across the entire repo. Use `pdpl-ignore: <rule_id>` on the specific line instead.
-- **No blank lines between `pdpl-ignore` and the target line:** `pdpi` scans contiguous comment lines immediately above the matched line and stops at the first blank line or code line.
+- **No blank lines between `pdpl-ignore` and the target line:** `pdpl` scans contiguous comment lines immediately above the matched line and stops at the first blank line or code line.
 - **Plain CCCD number vs. CCCD card image:** Under Decree 356/2025/ND-CP, plain national ID numbers (`cccd`, `so_cccd`) are Basic Personal Data (Article 3), whereas ID card images (`cccd_image`, `anh_cccd`) are Sensitive Personal Data (Article 4) that void Article 41 startup/SME exemptions.

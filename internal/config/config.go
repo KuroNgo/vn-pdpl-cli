@@ -27,10 +27,7 @@ type ProjectConfig struct {
 }
 
 func Load(path string) (*ProjectConfig, error) {
-	cfg := &ProjectConfig{
-		EntitySize:        "startup",
-		SeverityOverrides: make(map[string]string),
-	}
+	cfg := DefaultConfig("")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {

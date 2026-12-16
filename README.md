@@ -1,62 +1,62 @@
-# pdpi-cli (`vn-pdpl-cli`)
+# vn-pdpl-cli (`pdpl`)
 
 [![GitHub Release](https://img.shields.io/github/v/release/KuroNgo/vn-pdpl-cli)](https://github.com/KuroNgo/vn-pdpl-cli/releases)
 [![Go Reference](https://pkg.go.dev/badge/github.com/KuroNgo/vn-pdpl-cli.svg)](https://pkg.go.dev/github.com/KuroNgo/vn-pdpl-cli)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-Công cụ CLI mã nguồn mở hỗ trợ rà soát tuân thủ **Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15** và **Nghị định 356/2025/NĐ-CP** (hiệu lực từ 01/01/2026) trên toàn ngăn xếp dự án — từ mã nguồn đa ngôn ngữ (**Go, JavaScript, TypeScript/Vue, Python, Java, PHP, Ruby, C#**), schema cơ sở dữ liệu (`.sql`, `.prisma`) cho tới cấu hình hạ tầng (`.env*`, Docker/YAML/Terraform/TOML). Công cụ kết hợp engine phân tích của **Bearer CLI (`v2.1.3`)** với bộ rule YAML đa ngôn ngữ nhúng sẵn và bộ quét cấu hình ngoài mã nguồn.
+Công cụ CLI mã nguồn mở hỗ trợ rà soát tuân thủ **Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15** và **Nghị định 356/2025/NĐ-CP** (hiệu lực từ 01/01/2026) trên toàn ngăn xếp dự án — từ mã nguồn đa ngôn ngữ (**Go, JavaScript, TypeScript/Vue, Python, Java, PHP, Ruby, C#**), schema cơ sở dữ liệu (`.sql`, `.prisma`) cho tới cấu hình hạ tầng (`.env*`, Docker/YAML/Terraform/TOML). Công cụ kết hợp engine phân tích của **Bearer CLI (`v2.1.3`)** với bộ rule YAML đa ngôn ngữ nhúng sẵn, bộ quét cấu hình ngoài mã nguồn và bộ lọc ngữ cảnh thông minh **Zero-Config**.
 
 ## Overview (English)
 
-**`vn-pdpl-cli` (`pdpi`)** is a standalone DevSecOps static compliance auditing CLI for **Vietnam's Personal Data Protection Law (Law No. 91/2025/QH15)** and **Decree 356/2025/NĐ-CP** (effective January 1, 2026). Powered by **Bearer CLI (`v2.1.3`)**, embedded multi-language YAML rules, and a built-in non-code config/schema scanner, it helps engineering teams:
+**`vn-pdpl-cli` (`pdpl`)** is a standalone DevSecOps static compliance auditing CLI for **Vietnam's Personal Data Protection Law (Law No. 91/2025/QH15)** and **Decree 356/2025/NĐ-CP** (effective January 1, 2026). Powered by **Bearer CLI (`v2.1.3`)**, embedded multi-language YAML rules, a built-in non-code config/schema scanner, and context-aware false-positive suppression, it helps engineering teams:
 - Classify **Basic Personal Data (Article 3)** vs. **Sensitive Personal Data (Article 4)** with exact source file and line-level locations across multi-language codebases (**Go, JS/TS/Vue, Python, Java, PHP, Ruby, C#**) and `.sql`/`.prisma` database schemas.
-- Detect **Cross-Border Data Transfers (Article 17)** across both application code and `.env*` / infrastructure configs (foreign cloud storage, managed databases, third-party AI/analytics keys) with automatic `***REDACTED***` secret masking in reports.
+- Run **Zero-Config** scans out of the box—automatically skipping generated files (`*.pb.go`, `*swagger*`, `*Api.ts`, `wire_gen.go`), expanding naming variants (`snake_case`, `camelCase`, `PascalCase`, `UPPER_SNAKE_CASE`), and suppressing common false positives (invoice corporate bank accounts, UI/font settings, sanitized OpenTelemetry configs).
+- Detect **Cross-Border Data Transfers (Article 17)** across both application code and `.env*` / infrastructure configs with automatic `***REDACTED***` secret masking in reports.
 - Verify **Consent (Article 6)** (blocking pre-ticked opt-ins), **DSAR 20-Day Deletion SLAs (Article 5)**, and **Technical Security (Article 12)** controls.
 - Automatically evaluate **Startup & Small Business Exemptions (Article 41)** and identify required filings with **Bộ Công an / Cục A05** (**Mẫu số 09**, **Mẫu số 10**, and **DPO** appointment).
 
 ## Ví dụ Output thực tế trên Terminal
 
 ```text
-$ pdpi --target .
+$ pdpl --target .
 
-======================================================================
-VN PDPL COMPLIANCE AUDIT REPORT (Luật 91/2025/QH15 & NĐ 356/2025/NĐ-CP)
-======================================================================
-Project           : hercules-saas
-Total Issues      : 3
-Sensitive Data    : true (Điều 4)
-Cross-Border Data : true (Điều 17)
-Article 41 Status : KHÔNG ĐƯỢC MIỄN ĐIỀU 41 (Có dấu hiệu trực tiếp xử lý dữ liệu cá nhân nhạy cảm (Điều 4))
+=== BÁO CÁO ĐỐI CHIẾU LUẬT BVDLCN 91/2025/QH15 & NĐ 356/2025/NĐ-CP ===
+Lỗi cần xử lý (HIGH/MED) : 3
+Dữ liệu cơ bản (Đ.3 LOW) : 12 luồng
+Dữ liệu nhạy cảm (Đ.4)   : true
+Xuyên biên giới (Đ.17)   : true
+Trạng thái miễn Đ.41     : KHÔNG ĐƯỢC MIỄN ĐIỀU 41 (Có dấu hiệu trực tiếp xử lý dữ liệu cá nhân nhạy cảm (Điều 4))
 
-Required Filings (Bộ Công an / Cục A05):
-  - Hồ sơ đánh giá tác động xử lý dữ liệu cá nhân - Mẫu số 10 (nộp Cục A05 trong 60 ngày)
-  - Quyết định chỉ định nhân sự/bộ phận bảo vệ dữ liệu cá nhân - DPO (Điều 13)
-  - Hồ sơ đánh giá tác động chuyển dữ liệu cá nhân ra nước ngoài - Mẫu số 09 (nộp Cục A05 trong 60 ngày)
+--- Hồ sơ & nghĩa vụ cần lưu ý ---
+  • Hồ sơ đánh giá tác động xử lý dữ liệu cá nhân - Mẫu số 10 (nộp Cục A05 trong 60 ngày)
+  • Quyết định chỉ định nhân sự/bộ phận bảo vệ dữ liệu cá nhân - DPO (Điều 13)
+  • Hồ sơ đánh giá tác động chuyển dữ liệu cá nhân ra nước ngoài - Mẫu số 09 (nộp Cục A05 trong 60 ngày)
 
-Findings:
-[1] [HIGH] Điều 4 - Sensitive Personal Data Column in DB Schema
-    Location    : migrations/004_kyc_profiles.sql:12
-    Rule ID     : pdpl_schema_sensitive_column
-    Snippet     : cccd_image TEXT NOT NULL,
-    Remediation : Cột dữ liệu nhạy cảm theo Điều 4 NĐ 356/2025/NĐ-CP: bắt buộc phân quyền RBAC chặt chẽ, mã hóa at-rest và làm mất quyền miễn trừ Điều 41.
+--- Chi tiết các điểm cần xử lý ---
+[1] [HIGH] [Điều 4] Sensitive Personal Data Column in DB Schema (pdpl_schema_sensitive_column)
+    Vị trí : migrations/004_kyc_profiles.sql:12
+    Code   : cccd_image TEXT NOT NULL,
+    Gợi ý  : Cột dữ liệu nhạy cảm theo Điều 4 NĐ 356/2025/NĐ-CP: bắt buộc phân quyền RBAC chặt chẽ, mã hóa at-rest và làm mất quyền miễn trừ Điều 41.
 
-[2] [MEDIUM] Điều 10 & Điều 17 - Third-Party AI / Analytics Service Key in Config
-    Location    : .env:18
-    Rule ID     : pdpl_env_third_party_ai_analytics
-    Snippet     : OPENAI_API_KEY=***REDACTED***
-    Remediation : Đảm bảo không gửi dữ liệu cá nhân chưa ẩn danh tới dịch vụ AI/Analytics nước ngoài và có cơ chế xin đồng ý rõ ràng (Điều 6, Điều 10).
+[2] [MEDIUM] [Điều 10 & Điều 17] Third-Party AI / Analytics Service Key in Config (pdpl_env_third_party_ai_analytics)
+    Vị trí : .env:18
+    Code   : OPENAI_API_KEY=***REDACTED***
+    Gợi ý  : Đảm bảo không gửi dữ liệu cá nhân chưa ẩn danh tới dịch vụ AI/Analytics nước ngoài và có cơ chế xin đồng ý rõ ràng (Điều 6, Điều 10).
 
-[3] [MEDIUM] Điều 5 - 30-Day Retention/Purge Interval in DB Schema (Exceeds 20-Day DSAR SLA)
-    Location    : migrations/004_kyc_profiles.sql:15
-    Rule ID     : pdpl_schema_gdpr_30_day_retention
-    Snippet     : deleted_at TIMESTAMPTZ DEFAULT NOW() + INTERVAL '30 days'
-    Remediation : Điều chỉnh chu kỳ xóa/ẩn danh dữ liệu xuống tối đa 20 ngày để đáp ứng SLA xóa dữ liệu theo Điều 5 Nghị định 356/2025/NĐ-CP.
+[3] [MEDIUM] [Điều 5] 30-Day Retention/Purge Interval in DB Schema (Exceeds 20-Day DSAR SLA) (pdpl_schema_gdpr_30_day_retention)
+    Vị trí : migrations/004_kyc_profiles.sql:15
+    Code   : deleted_at TIMESTAMPTZ DEFAULT NOW() + INTERVAL '30 days'
+    Gợi ý  : Điều chỉnh chu kỳ xóa/ẩn danh dữ liệu xuống tối đa 20 ngày để đáp ứng SLA xóa dữ liệu theo Điều 5 Nghị định 356/2025/NĐ-CP.
+
+Kiểm kê Đ.3 (12 luồng): Country, Email Address, Fullname, IP address, Passwords, Telephone Number (thêm --inventory để xem chi tiết từng file)
 ```
 
-## Phạm vi rà soát
+## Phạm vi rà soát & Cơ chế thông minh (Zero-Config)
 
-- **Mã nguồn đa ngôn ngữ (qua Bearer CLI & rule PDPL nhúng sẵn):** Hỗ trợ **Go, JavaScript, TypeScript (bao gồm Vue 3 / Nuxt), Python, Java, PHP, Ruby và C#**, nhận diện đồng thời cả quy ước đặt tên `snake_case` lẫn `camelCase`.
-- **Cấu hình hạ tầng & biến môi trường:** Tự động quét `.env`, `.env.*`, `docker-compose*.yml`, `.yaml`, `.toml`, `.tf`, `.hcl`, `.ini`, `.conf` (kể cả các file `.env` nằm trong `.gitignore`) và tự động che giá trị biến môi trường thành `***REDACTED***` trên báo cáo.
+- **Chạy ngay không cần cấu hình (`Zero-Config`):** Nếu dự án chưa có `.pdpl.yml`, `pdpl` tự động áp dụng cấu hình mặc định cho nhóm `startup`, bỏ qua các tệp sinh tự động (`*.pb.go`, `*swagger*`, `*Api.ts`, `*.gen.go`, `wire_gen.go`, `mock_*.go`) và tách riêng bản đồ kiểm kê dữ liệu cơ bản Điều 3 (`LOW`) khỏi các lỗi cần xử lý (`MEDIUM`/`HIGH`/`CRITICAL`).
+- **Bộ lọc ngữ cảnh thông minh (`SmartFilter`):** Tự động phân biệt tài khoản ngân hàng thụ hưởng của doanh nghiệp trên hóa đơn PDF/merchant với tài khoản ngân hàng cá nhân người dùng; bỏ qua nhiễu UI/font/theme và các endpoint OpenTelemetry đã cấu hình processor xóa IP/email.
+- **Mã nguồn đa ngôn ngữ (qua Bearer CLI & rule PDPL nhúng sẵn):** Hỗ trợ **Go, JavaScript, TypeScript (bao gồm Vue 3 / Nuxt), Python, Java, PHP, Ruby và C#**, tự động mở rộng đồng thời 4 quy ước đặt tên (`snake_case`, `camelCase`, `PascalCase`, `UPPER_SNAKE_CASE`).
+- **Cấu hình hạ tầng & biến môi trường:** Tự động quét `.env`, `.env.*`, `docker-compose*.yml`, `.yaml`, `.toml`, `.tf`, `.hcl`, `.ini`, `.conf` (kể cả các file `.env` nằm trong `.gitignore`) và che giá trị biến môi trường thành `***REDACTED***` trên báo cáo.
 - **Schema cơ sở dữ liệu:** Quét trực tiếp các file migration `.sql` và `schema.prisma` để phát hiện cột dữ liệu cơ bản (Điều 3), cột dữ liệu nhạy cảm (Điều 4) và chu kỳ lưu trữ vượt quá 20 ngày (Điều 5).
 - **Mở rộng cho mọi ngôn ngữ khác:** Hỗ trợ quét từ khóa nhạy cảm và biểu thức chính quy tùy chỉnh (`extra_sensitive_terms`, `custom_checks`) trên mọi tệp văn bản/mã nguồn dưới 2MB (như Rust, Kotlin, Swift, Dart, HTML/templates).
 
@@ -76,11 +76,11 @@ Findings:
    export PATH="$PATH:$HOME/.local/bin"
    bearer version
    ```
-2. Cài đặt `pdpi` qua Go hoặc tải trực tiếp file binary từ trang [Releases](https://github.com/KuroNgo/vn-pdpl-cli/releases):
+2. Cài đặt `pdpl` qua Go hoặc tải trực tiếp file binary từ trang [Releases](https://github.com/KuroNgo/vn-pdpl-cli/releases):
    ```bash
-   go install [github.com/KuroNgo/vn-pdpl-cli/cmd/pdpi@latest](https://github.com/KuroNgo/vn-pdpl-cli/cmd/pdpi@latest)
+   go install [github.com/KuroNgo/vn-pdpl-cli/cmd/pdpl@latest](https://github.com/KuroNgo/vn-pdpl-cli/cmd/pdpl@latest)
    ```
-   *(Bộ rule mặc định `rules/pdpl` đã được nhúng trực tiếp bên trong binary `pdpi`, bạn chỉ cần duy nhất file thực thi này để chạy ở bất kỳ thư mục dự án nào.)*
+   *(Bộ rule mặc định `rules/pdpl` đã được nhúng trực tiếp bên trong binary `pdpl`, bạn chỉ cần duy nhất file thực thi này để chạy ở bất kỳ thư mục dự án nào.)*
 
 ### Cách 2: Biên dịch từ mã nguồn
 
@@ -96,48 +96,45 @@ make -f makefile build
 
 ## Cách sử dụng
 
-### 1. Khởi tạo cấu hình mẫu tại dự án cần quét
+### 1. Quét nhanh toàn bộ dự án (Không cần khởi tạo config)
 
 ```bash
 cd /path/to/your-project
-pdpi init
+pdpl --target .
 ```
+*(Tự động nạp `.pdpl.yml` nếu có hoặc dùng mặc định `startup`, bỏ qua file sinh tự động, chạy bộ rule PDPL nhúng sẵn kèm bộ quét `.env*`/`.sql`/`.prisma` và tự động che giá trị biến môi trường thành `***REDACTED***`.)*
 
-### 2. Quét toàn bộ dự án (Mã nguồn đa ngôn ngữ, `.env*`, Config & Schema DB)
+### 2. Xem chi tiết từng luồng dữ liệu cơ bản (Điều 3) hoặc quét cả file generated
 
 ```bash
-pdpi --target .
+pdpl --target . --inventory
+pdpl --target . --include-generated
 ```
-*(Tự động nạp `.pdpl.yml` tại thư mục hiện tại, chạy bộ rule PDPL nhúng sẵn kèm bộ quét `.env*`/`.sql`/`.prisma` và tự động che giá trị biến môi trường thành `***REDACTED***`; có thể truyền thêm `--rules /path/to/custom-rules` nếu muốn dùng bộ rule YAML riêng.)*
 
-### 3. Quét phần thay đổi trên PR (`--diff`), bỏ qua file sinh tự động và chặn lỗi `HIGH`
+### 3. Quét phần thay đổi trên PR (`--diff`) và chặn lỗi `HIGH`
 
 ```bash
-pdpi \
-  --target . \
-  --skip-path "*.pb.go,*_swagger.json,*_swagger.yaml" \
-  --diff \
-  --fail-on-high
+pdpl --target . --diff --fail-on-high
 ```
 
 ### 4. Xuất báo cáo JSON để tích hợp tool/script khác
 
 ```bash
-pdpi --target . --format json > pdpl-report.json
+pdpl --target . --format json > pdpl-report.json
 ```
 
 ## Tùy biến theo dự án & Xử lý cảnh báo giả
 
 ### 1. Cấu hình toàn dự án (`.pdpl.yml`)
 
-Chạy `pdpi init` (hoặc sao chép `.pdpl.example.yml` thành `.pdpl.yml`) tại thư mục gốc dự án để cấu hình:
+Chạy `pdpl init` (hoặc sao chép `.pdpl.example.yml` thành `.pdpl.yml`) tại thư mục gốc dự án khi cần tùy biến:
 - Khai báo `entity_size` (`micro`, `small`, `startup`, `medium`, `large`, `enterprise`), `is_data_processor_b2b` và `estimated_subjects` để tự động đối chiếu điều kiện miễn/hoãn thủ tục theo **Điều 41**.
 - Tắt các rule không áp dụng trên toàn bộ dự án qua `disabled_rules` hoặc đổi mức độ cảnh báo qua `severity_overrides`.
-- Bổ sung từ khóa nhạy cảm đặc thù qua `extra_sensitive_terms` hoặc thêm rule regex mới qua `custom_checks` cho bất kỳ ngôn ngữ nào.
+- Bổ sung từ khóa nhạy cảm đặc thù qua `extra_sensitive_terms` (tự động mở rộng cả `snake_case`, `camelCase`, `PascalCase`, `UPPER_SNAKE_CASE`) hoặc thêm rule regex mới qua `custom_checks`.
 
 ### 2. Bỏ qua cảnh báo giả theo từng dòng (`pdpl-ignore`)
 
-Thay vì tắt hẳn một rule trong `.pdpl.yml`, bạn có thể gắn chỉ thị `pdpl-ignore` ngay tại dòng cấu hình hoặc cột SQL không chứa dữ liệu cá nhân (hỗ trợ cả comment cuối dòng lẫn dòng comment liền kề phía trên):
+Gắn chỉ thị `pdpl-ignore` ngay tại dòng cấu hình, mã nguồn hoặc cột SQL đã thẩm định ngoại lệ (hỗ trợ cả comment cuối dòng lẫn dòng comment liền kề phía trên):
 
 ```env
 R2_PUBLIC_ASSETS=[https://cdn.r2.cloudflarestorage.com](https://cdn.r2.cloudflarestorage.com) # pdpl-ignore: pdpl_env_cross_border_endpoint
@@ -153,7 +150,7 @@ CREATE TABLE merchants (
 
 ## Tích hợp AI Coding Assistant (`SKILL.md`)
 
-Repo cung cấp sẵn tệp hướng dẫn chuẩn [`SKILL.md`](SKILL.md) mô tả quy trình rà soát, phân loại Điều 3/Điều 4/Điều 41 và xử lý từng bước bằng `pdpi`. Bạn có thể sao chép tệp này vào thư mục skill của trợ lý AI trong dự án (ví dụ `.claude/skills/pdpi-audit/SKILL.md` hoặc `.cursor/skills/pdpi-audit/SKILL.md`) để LLM tự động đọc báo cáo và đề xuất phương án khắc phục chính xác.
+Repo cung cấp sẵn tệp hướng dẫn chuẩn [`SKILL.md`](SKILL.md) mô tả quy trình rà soát, phân loại Điều 3/Điều 4/Điều 41 và xử lý từng bước bằng `pdpl`. Bạn có thể sao chép tệp này vào thư mục skill của trợ lý AI trong dự án (ví dụ `.claude/skills/pdpl-audit/SKILL.md` hoặc `.cursor/skills/pdpl-audit/SKILL.md`) để LLM tự động đọc báo cáo và đề xuất phương án khắc phục chính xác.
 
 ## Gắn vào CI/CD (GitHub Actions)
 
@@ -179,7 +176,7 @@ jobs:
           fetch-depth: 0
 
       - name: Run VN PDPL Compliance Scan
-        uses: KuroNgo/vn-pdpl-cli@v0.2.2
+        uses: KuroNgo/vn-pdpl-cli@v0.3.0
 ```
 
 ### Các tham số tùy chọn của Action

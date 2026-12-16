@@ -5,11 +5,15 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 
 	vnpdplcli "github.com/KuroNgo/vn-pdpl-cli"
 	"github.com/KuroNgo/vn-pdpl-cli/internal/bearer"
 	"github.com/KuroNgo/vn-pdpl-cli/internal/config"
 	"github.com/KuroNgo/vn-pdpl-cli/internal/evaluator"
+	"github.com/KuroNgo/vn-pdpl-cli/internal/reporter"
+	"github.com/KuroNgo/vn-pdpl-cli/internal/scanner"
 )
 
 const defaultConfigTemplate = `# Cấu hình đối chiếu Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15 & Nghị định 356/2025/NĐ-CP
@@ -28,13 +32,12 @@ disabled_rules: []
 severity_overrides: {}
   # pdpl_cross_border_cloud_storage: HIGH
 
-# Thêm nhanh danh sách tên cột/biến nhạy cảm đặc thù của riêng repo (Điều 4 NĐ 356/2025/NĐ-CP)
-extra_sensitive_terms:
-  - cccd
-  - cmnd
-  - so_bhxh
-  - ma_so_thue
-  - tai_khoan_ngan_hang
+# Bổ sung từ khóa dữ liệu nhạy cảm đặc thù của riêng repo (Điều 4 NĐ 356/2025/NĐ-CP)
+# Công cụ tự động mở rộng các biến thể snake_case, camelCase, PascalCase và UPPER_SNAKE_CASE.
+# Lưu ý: Không đưa số CCCD thuần túy hoặc mã số thuế doanh nghiệp (Điều 3) vào đây.
+extra_sensitive_terms: []
+  # - sepay_webhook_payload
+  # - customer_bank_account
 
 # Tự định nghĩa thêm rule regex riêng không cần sửa code Go
 custom_checks: []
@@ -61,13 +64,15 @@ func run() int {
 	format := flag.String("format", "text", "Định dạng xuất báo cáo: text | json")
 	diffMode := flag.Bool("diff", false, "Chỉ quét các thay đổi mới trên branch/PR (bearer --diff)")
 	ignoreFile := flag.String("ignore-file", "", "Đường dẫn bearer ignore file")
-	skipPath := flag.String("skip-path", "", "Đường dẫn bỏ qua khi quét")
+	skipPath := flag.String("skip-path", "", "Đường dẫn bổ sung cần bỏ qua khi quét (phân tách bằng dấu phẩy)")
+	includeGenerated := flag.Bool("include-generated", false, "Quét cả các tệp sinh tự động (*.pb.go, *swagger*, *Api.ts, wire_gen.go)")
+	showInventory := flag.Bool("inventory", false, "Hiển thị chi tiết từng luồng dữ liệu cơ bản (Điều 3 LOW)")
 	failOnHigh := flag.Bool("fail-on-high", false, "Trả exit code 1 nếu có lỗi CRITICAL hoặc HIGH")
 
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Sử dụng:\n")
-		fmt.Fprintf(os.Stderr, "  pdpi [flags]            Quét mã nguồn và đối chiếu Luật BVDLCN 91/2025/QH15 & NĐ 356/2025/NĐ-CP\n")
-		fmt.Fprintf(os.Stderr, "  pdpi init [--force]     Tạo file cấu hình mẫu .pdpl.yml tại thư mục hiện tại\n\n")
+		fmt.Fprintf(os.Stderr, "  pdpl [flags]            Quét mã nguồn và đối chiếu Luật BVDLCN 91/2025/QH15 & NĐ 356/2025/NĐ-CP\n")
+		fmt.Fprintf(os.Stderr, "  pdpl init [--force]     Tạo file cấu hình mẫu .pdpl.yml tại thư mục hiện tại\n\n")
 		fmt.Fprintf(os.Stderr, "Flags:\n")
 		flag.PrintDefaults()
 	}
@@ -87,13 +92,20 @@ func run() int {
 		fmt.Fprintf(os.Stderr, "Lỗi đọc config %s: %v\n", *cfgPath, err)
 		return 2
 	}
+	if cfg.ProjectName == "" {
+		if absTarget, absErr := filepath.Abs(*target); absErr == nil {
+			cfg.ProjectName = filepath.Base(absTarget)
+		}
+	}
+
+	skipGlobs := scanner.ResolveSkipPaths(*skipPath, *includeGenerated)
 
 	rep, err := bearer.RunScan(bearer.ScanOptions{
 		Target:     *target,
 		RulesDir:   resolvedRules,
 		DiffMode:   *diffMode,
 		IgnoreFile: *ignoreFile,
-		SkipPath:   *skipPath,
+		SkipPath:   strings.Join(skipGlobs, ","),
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Lỗi quét: %v\n", err)
@@ -111,7 +123,7 @@ func run() int {
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(summary)
 	} else {
-		printTextReport(summary)
+		reporter.PrintTerminal(os.Stdout, summary, *showInventory)
 	}
 
 	if *failOnHigh {
@@ -133,7 +145,7 @@ func runInit(args []string) int {
 
 	if !*force {
 		if _, err := os.Stat(*cfgPath); err == nil {
-			fmt.Printf("File %s đã tồn tại. Dùng 'pdpi init --force' nếu bạn muốn tạo lại từ đầu.\n", *cfgPath)
+			fmt.Printf("File %s đã tồn tại. Dùng 'pdpl init --force' nếu bạn muốn tạo lại từ đầu.\n", *cfgPath)
 			return 0
 		}
 	}
@@ -144,7 +156,7 @@ func runInit(args []string) int {
 	}
 
 	fmt.Printf("Đã tạo file cấu hình mẫu %s.\n", *cfgPath)
-	fmt.Println("Bạn có thể chỉnh sửa entity_size, estimated_subjects rồi chạy: pdpi --target .")
+	fmt.Println("Bạn có thể chỉnh sửa entity_size, estimated_subjects rồi chạy: pdpl --target .")
 	return 0
 }
 
@@ -163,41 +175,4 @@ func resolveRulesDir(requested string) (string, func(), error) {
 	}
 
 	return "", nil, fmt.Errorf("không tìm thấy thư mục rules tại %q", requested)
-}
-
-func printTextReport(s *evaluator.Summary) {
-	fmt.Println("=== BÁO CÁO ĐỐI CHIẾU LUẬT BVDLCN 91/2025/QH15 & NĐ 356/2025/NĐ-CP ===")
-	fmt.Printf("Tổng số điểm phát hiện : %d\n", s.TotalIssues)
-	fmt.Printf("Dữ liệu nhạy cảm (Đ.4) : %v\n", s.HasSensitiveData)
-	fmt.Printf("Xuyên biên giới (Đ.17) : %v\n", s.HasCrossBorder)
-	fmt.Printf("Trạng thái miễn Đ.41   : %s\n\n", s.ExemptionStatus)
-
-	fmt.Println("--- Hồ sơ & nghĩa vụ cần lưu ý ---")
-	for _, f := range s.RequiredFilings {
-		fmt.Printf("  • %s\n", f)
-	}
-	fmt.Println()
-
-	if len(s.Issues) == 0 {
-		fmt.Println("Không phát hiện điểm cảnh báo nào.")
-		return
-	}
-
-	fmt.Println("--- Chi tiết các điểm cần rà soát ---")
-	for i, iss := range s.Issues {
-		fmt.Printf("[%d] [%s] [%s] %s (%s)\n", i+1, iss.Severity, iss.Article, iss.Title, iss.RuleID)
-		if iss.File != "" {
-			if iss.Line > 0 {
-				fmt.Printf("    Vị trí : %s:%d\n", iss.File, iss.Line)
-			} else {
-				fmt.Printf("    Vị trí : %s\n", iss.File)
-			}
-		} else {
-			fmt.Println("    Phạm vi: Tổng hợp toàn dự án")
-		}
-		if iss.Snippet != "" {
-			fmt.Printf("    Code   : %s\n", iss.Snippet)
-		}
-		fmt.Printf("    Gợi ý  : %s\n\n", iss.Remediation)
-	}
 }

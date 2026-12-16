@@ -14,7 +14,7 @@ var embeddedRulesFS embed.FS
 // ExtractEmbeddedRules giải nén bộ rules/pdpl đã nhúng sẵn trong binary ra thư mục tạm
 // để truyền cho Bearer CLI qua cờ --external-rule-dir.
 func ExtractEmbeddedRules() (string, func(), error) {
-	tmpDir, err := os.MkdirTemp("", "pdpi-rules-*")
+	tmpDir, err := os.MkdirTemp("", "pdpl-rules-*")
 	if err != nil {
 		return "", nil, fmt.Errorf("không thể tạo thư mục tạm cho rules: %w", err)
 	}

@@ -33,10 +33,10 @@ runs:
         curl -sfL https://raw.githubusercontent.com/Bearer/bearer/main/contrib/install.sh | sh -s -- -b "$HOME/.local/bin" "${{ inputs.bearer-version }}"
         echo "$HOME/.local/bin" >> $GITHUB_PATH
 
-    - name: Build and run pdpi
+    - name: Build and run pdpl
       shell: bash
       run: |
-        (cd "$GITHUB_ACTION_PATH" && go build -o "$HOME/.local/bin/pdpi" ./cmd/pdpi)
+        (cd "$GITHUB_ACTION_PATH" && go build -o "$HOME/.local/bin/pdpl" ./cmd/pdpl)
         ARGS=(--target "${{ inputs.target }}" --rules "$GITHUB_ACTION_PATH/rules/pdpl")
         if [ "${{ inputs.diff }}" = "true" ]; then
           ARGS+=(--diff)
@@ -44,4 +44,4 @@ runs:
         if [ "${{ inputs.fail-on-high }}" = "true" ]; then
           ARGS+=(--fail-on-high)
         fi
-        pdpi "${ARGS[@]}"
+        pdpl "${ARGS[@]}"

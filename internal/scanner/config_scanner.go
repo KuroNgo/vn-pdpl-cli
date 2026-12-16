@@ -1,191 +1,454 @@
 package scanner
 
 import (
-	"bufio"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/KuroNgo/vn-pdpl-cli/internal/config"
 )
 
-// ConfigFinding tương thích với struct Finding hiện tại của pdpi
 type ConfigFinding struct {
 	RuleID        string
-	RuleName      string
-	Severity      string // CRITICAL, HIGH, MEDIUM, LOW
-	Article       string // VD: "Điều 4", "Điều 17", "Điều 3"
+	Article       string
+	Title         string
+	Severity      string
 	File          string
 	Line          int
-	Suggestion    string
+	Snippet       string
+	Remediation   string
 	IsSensitive   bool
 	IsCrossBorder bool
 }
 
-type configRule struct {
-	ID            string
-	Name          string
-	Severity      string
-	Article       string
-	Suggestion    string
-	IsSensitive   bool
-	IsCrossBorder bool
-	FileScope     string // "all", "env_infra", "schema"
-	Pattern       *regexp.Regexp
+type fileScope string
+
+const (
+	scopeAll      fileScope = "all"
+	scopeEnvInfra fileScope = "env_infra"
+	scopeSchema   fileScope = "schema"
+)
+
+type compiledRule struct {
+	id          string
+	article     string
+	title       string
+	severity    string
+	remediation string
+	re          *regexp.Regexp
+	scope       fileScope
+	isSensitive bool
+	isCross     bool
 }
 
-var nonCodeRules = []configRule{
+var (
+	article4Regex            = regexp.MustCompile(`(?i)(?:^|[^\p{L}0-9])điều\s*4(?:$|[^0-9])`)
+	crossBorderArticleRegex  = regexp.MustCompile(`(?i)(?:^|[^\p{L}0-9])điều\s*(?:17|18|19|20)(?:$|[^0-9])`)
+	ignoreDirectiveRegex     = regexp.MustCompile(`(?i)(?://|#|--|/\*|<!--)\s*pdpl-ignore(?:\s*:\s*([a-zA-Z0-9_,\s*-]+))?`)
+	fileIgnoreDirectiveRegex = regexp.MustCompile(`(?i)(?://|#|--|/\*|<!--)\s*pdpl-ignore-file(?:\s*:\s*([a-zA-Z0-9_,\s*-]+))?`)
+)
+
+var builtinNonCodeRules = []compiledRule{
 	{
-		ID:            "pdpl_env_cross_border_endpoint",
-		Name:          "PDPL Cross-Border Cloud / Database Endpoint in Config (Article 17)",
-		Severity:      "MEDIUM",
-		Article:       "Điều 17",
-		Suggestion:    "Hạ tầng lưu trữ/DB đặt ngoài Việt Nam kích hoạt nghĩa vụ đánh giá tác động chuyển dữ liệu xuyên biên giới (Mẫu số 09) trừ khi được miễn theo Điều 41.",
-		IsCrossBorder: true,
-		FileScope:     "env_infra",
-		Pattern:       regexp.MustCompile(`(?i)(?:r2\.cloudflarestorage\.com|amazonaws\.com|storage\.googleapis\.com|blob\.core\.windows\.net|digitaloceanspaces\.com|mongodb\.net|firestore\.googleapis\.com|firebaseio\.com|supabase\.co|neon\.tech|\b(?:ap-southeast-1|ap-southeast-2|ap-northeast-1|asia-southeast1|asia-east1|us-east-1|us-west-1|eu-west-1)\b)`),
+		id:          "pdpl_env_cross_border_endpoint",
+		article:     "Điều 17",
+		title:       "Cross-Border Cloud / Database Endpoint in Config",
+		severity:    "MEDIUM",
+		remediation: "Hạ tầng lưu trữ/DB đặt ngoài Việt Nam kích hoạt nghĩa vụ đánh giá tác động chuyển dữ liệu xuyên biên giới (Mẫu số 09) trừ khi được miễn theo Điều 41.",
+		re:          regexp.MustCompile(`(?i)(?:r2\.cloudflarestorage\.com|amazonaws\.com|storage\.googleapis\.com|blob\.core\.windows\.net|digitaloceanspaces\.com|backblazeb2\.com|mongodb\.net|firestore\.googleapis\.com|firebaseio\.com|supabase\.co|neon\.tech|upstash\.io|planetscale\.com|\b(?:ap-southeast-1|ap-southeast-2|ap-northeast-1|asia-southeast1|asia-east1|us-east-1|us-east-2|us-west-1|us-west-2|eu-west-1|eu-central-1)\b)`),
+		scope:       scopeEnvInfra,
+		isCross:     true,
 	},
 	{
-		ID:            "pdpl_env_cross_border_region_key",
-		Name:          "PDPL Cloud Region / External Storage Configuration (Article 17)",
-		Severity:      "MEDIUM",
-		Article:       "Điều 17",
-		Suggestion:    "Kiểm tra khu vực máy chủ của biến cấu hình S3/R2/Cloud Region; lưu trữ ngoài lãnh thổ Việt Nam cần kê khai Mẫu số 09 (Điều 17).",
-		IsCrossBorder: true,
-		FileScope:     "env_infra",
-		Pattern:       regexp.MustCompile(`(?i)^[A-Z0-9_]*(?:S3_ENDPOINT|R2_ENDPOINT|R2_ACCOUNT_ID|AWS_REGION|GCP_REGION|CLOUDFLARE_R2)[A-Z0-9_]*\s*=`),
+		id:          "pdpl_env_cross_border_storage_key",
+		article:     "Điều 17",
+		title:       "External Cloud Storage / Region Env Variable",
+		severity:    "MEDIUM",
+		remediation: "Kiểm tra khu vực máy chủ của biến cấu hình S3/R2/Cloud Region; lưu trữ ngoài lãnh thổ Việt Nam cần kê khai Mẫu số 09 (Điều 17) nếu không thuộc diện miễn Điều 41.",
+		re:          regexp.MustCompile(`(?i)^[A-Z0-9_]*(?:S3_ENDPOINT|R2_ENDPOINT|R2_ACCOUNT_ID|AWS_REGION|GCP_REGION|CLOUDFLARE_R2)[A-Z0-9_]*\s*=`),
+		scope:       scopeEnvInfra,
+		isCross:     true,
 	},
 	{
-		ID:            "pdpl_env_third_party_ai_analytics",
-		Name:          "PDPL Third-Party AI / Analytics Service Integration (Article 10 & 17)",
-		Severity:      "MEDIUM",
-		Article:       "Điều 10 & Điều 17",
-		Suggestion:    "Đảm bảo không gửi dữ liệu cá nhân chưa ẩn danh tới dịch vụ AI/Analytics nước ngoài và có cơ chế xin đồng ý rõ ràng (Điều 6, Điều 10).",
-		IsCrossBorder: true,
-		FileScope:     "env_infra",
-		Pattern:       regexp.MustCompile(`(?i)^[A-Z0-9_]*(?:OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|POSTHOG_KEY|MIXPANEL_TOKEN|SEGMENT_WRITE_KEY|SENTRY_DSN)[A-Z0-9_]*\s*=`),
+		id:          "pdpl_env_third_party_ai_analytics",
+		article:     "Điều 10 & Điều 17",
+		title:       "Third-Party AI / Analytics Service Key in Config",
+		severity:    "MEDIUM",
+		remediation: "Đảm bảo không gửi dữ liệu cá nhân chưa ẩn danh tới dịch vụ AI/Analytics nước ngoài và có cơ chế xin đồng ý rõ ràng (Điều 6, Điều 10).",
+		re:          regexp.MustCompile(`(?i)^[A-Z0-9_]*(?:OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|POSTHOG_KEY|MIXPANEL_TOKEN|SEGMENT_WRITE_KEY|GA_MEASUREMENT_ID|SENTRY_DSN)[A-Z0-9_]*\s*=`),
+		scope:       scopeEnvInfra,
+		isCross:     true,
 	},
 	{
-		ID:          "pdpl_schema_sensitive_column",
-		Name:        "PDPL Sensitive Personal Data Column in DB Schema (Article 4)",
-		Severity:    "HIGH",
-		Article:     "Điều 4",
-		Suggestion:  "Cột dữ liệu nhạy cảm theo Điều 4 NĐ 356/2025/NĐ-CP: bắt buộc phân quyền RBAC chặt chẽ, mã hóa và làm mất quyền miễn trừ Điều 41.",
-		IsSensitive: true,
-		FileScope:   "schema",
-		Pattern:     regexp.MustCompile(`(?i)\b(?:cccd_?image|cmnd_?image|anh_?cccd|id_?card_?front|id_?card_?back|bank_?account|so_?tai_?khoan|card_?number|iban|swift_?code|latitude|longitude|gps_?coords|biometric|health_?record|medical_?history)\b`),
+		id:          "pdpl_schema_sensitive_column",
+		article:     "Điều 4",
+		title:       "Sensitive Personal Data Column in DB Schema",
+		severity:    "HIGH",
+		remediation: "Cột dữ liệu nhạy cảm theo Điều 4 NĐ 356/2025/NĐ-CP: bắt buộc phân quyền RBAC chặt chẽ, mã hóa at-rest và làm mất quyền miễn trừ Điều 41.",
+		re:          regexp.MustCompile(`(?i)\b(?:cccd_?image|cmnd_?image|anh_?cccd|id_?card_?front|id_?card_?back|bank_?account|so_?tai_?khoan|card_?number|iban|swift_?code|bank_?transaction|latitude|longitude|gps_?coords|biometric|health_?record|medical_?history)\b`),
+		scope:       scopeSchema,
+		isSensitive: true,
 	},
 	{
-		ID:         "pdpl_schema_basic_pii_column",
-		Name:       "PDPL Basic Personal Data Column in DB Schema (Article 3)",
-		Severity:   "LOW",
-		Article:    "Điều 3",
-		Suggestion: "Cột dữ liệu cá nhân cơ bản: áp dụng mã hóa lưu trữ (Điều 12) và đảm bảo quy trình xóa/trích xuất đúng hạn DSAR 10–20 ngày (Điều 5).",
-		FileScope:  "schema",
-		Pattern:    regexp.MustCompile(`(?i)\b(?:cccd|cmnd|so_?cccd|passport_?number|phone_?number|so_?dien_?thoai|date_?of_?birth|ngay_?sinh|permanent_?address|dia_?chi_?thuong_?tru)\b`),
+		id:          "pdpl_schema_basic_pii_column",
+		article:     "Điều 3 & Điều 12",
+		title:       "Basic Personal Data Column in DB Schema",
+		severity:    "LOW",
+		remediation: "Cột dữ liệu cá nhân cơ bản: áp dụng mã hóa lưu trữ (Điều 12) và đảm bảo quy trình xóa/trích xuất đúng hạn DSAR 10–20 ngày (Điều 5).",
+		re:          regexp.MustCompile(`(?i)\b(?:cccd|cmnd|so_?cccd|passport_?number|phone_?number|so_?dien_?thoai|date_?of_?birth|ngay_?sinh|permanent_?address|dia_?chi_?thuong_?tru)\b`),
+		scope:       scopeSchema,
+	},
+	{
+		id:          "pdpl_schema_gdpr_30_day_retention",
+		article:     "Điều 5",
+		title:       "30-Day Retention/Purge Interval in DB Schema (Exceeds 20-Day DSAR SLA)",
+		severity:    "MEDIUM",
+		remediation: "Điều chỉnh chu kỳ xóa/ẩn danh dữ liệu xuống tối đa 20 ngày để đáp ứng SLA xóa dữ liệu theo Điều 5 Nghị định 356/2025/NĐ-CP.",
+		re:          regexp.MustCompile(`(?i)(?:interval\s*['"]30\s*days?['"]|\b(?:retention|delete_?after|purge_?after|grace_?period)_?days\b\s*[:=]\s*30\b)`),
+		scope:       scopeSchema,
 	},
 }
 
 var skipDirs = map[string]bool{
-	".git": true, "node_modules": true, "dist": true, "build": true,
-	".next": true, ".nuxt": true, ".output": true, "vendor": true,
-	"venv": true, ".venv": true, "__pycache__": true, "bin": true,
-	".tmp-pdpl": true, ".github": true,
+	".git": true, "vendor": true, "node_modules": true, "bin": true,
+	".idea": true, "test_fixture": true, "dist": true, "build": true,
+	".next": true, ".nuxt": true, ".output": true, "venv": true,
+	".venv": true, "__pycache__": true, ".tmp-pdpl": true, ".github": true,
 }
 
-func classifyNonCodeFile(name string) string {
-	lower := strings.ToLower(name)
-	if lower == "package-lock.json" || lower == "pnpm-lock.yaml" || lower == "yarn.lock" || lower == "go.sum" {
-		return ""
+// ScanProject quét toàn bộ cấu hình hạ tầng (.env, YAML, Terraform), schema DB (.sql, .prisma)
+// và các trường dữ liệu nhạy cảm/custom regex trên toàn bộ cây thư mục dự án.
+func ScanProject(targetDir string, cfg *config.ProjectConfig, skipGlobs ...string) ([]ConfigFinding, error) {
+	if targetDir == "" {
+		return nil, nil
 	}
-	if lower == ".env" || strings.HasPrefix(lower, ".env.") || strings.HasSuffix(lower, ".env") {
-		return "env_infra"
+	if cfg == nil {
+		cfg = config.DefaultConfig("")
 	}
-	ext := filepath.Ext(lower)
-	switch ext {
-	case ".sql", ".prisma":
-		return "schema"
-	case ".yml", ".yaml", ".toml", ".tf", ".hcl", ".ini", ".conf":
-		return "env_infra"
-	}
-	return ""
-}
 
-// ScanNonCodeFiles quét các file .env, config hạ tầng và schema DB ngoài phạm vi ngôn ngữ lập trình của Bearer
-func ScanNonCodeFiles(targetDir string) ([]ConfigFinding, error) {
+	effectiveSkips := skipGlobs
+	if len(effectiveSkips) == 0 {
+		effectiveSkips = ResolveSkipPaths("", false)
+	}
+
+	disabled := make(map[string]bool, len(cfg.DisabledRules))
+	for _, id := range cfg.DisabledRules {
+		disabled[strings.TrimSpace(id)] = true
+	}
+
+	rules, err := buildProjectRules(cfg, disabled)
+	if err != nil {
+		return nil, err
+	}
+	if len(rules) == 0 {
+		return nil, nil
+	}
+
 	var findings []ConfigFinding
 
-	err := filepath.WalkDir(targetDir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
+	err = filepath.WalkDir(targetDir, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
 			return nil
 		}
+		base := d.Name()
 		if d.IsDir() {
-			if skipDirs[d.Name()] {
+			if skipDirs[base] {
 				return filepath.SkipDir
 			}
 			return nil
 		}
 
-		// Bỏ qua chính thư mục rules của pdpi nếu quét nội bộ
-		if strings.Contains(filepath.ToSlash(path), "rules/pdpl/") {
+		info, infoErr := d.Info()
+		if infoErr != nil || shouldSkipFile(path, base, info.Size(), effectiveSkips) {
 			return nil
 		}
 
-		scope := classifyNonCodeFile(d.Name())
-		if scope == "" {
-			return nil
-		}
-
-		relPath, err := filepath.Rel(targetDir, path)
-		if err != nil {
+		relPath, relErr := filepath.Rel(targetDir, path)
+		if relErr != nil {
 			relPath = path
 		}
+		slashRel := filepath.ToSlash(relPath)
 
-		fileFindings := scanSingleConfigFile(path, relPath, scope)
-		findings = append(findings, fileFindings...)
+		content, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return nil
+		}
+
+		lines := strings.Split(string(content), "\n")
+		currentScope := detectFileScope(base)
+
+		activeRules := make([]compiledRule, 0, len(rules))
+		for _, r := range rules {
+			if (r.scope == scopeAll || r.scope == currentScope) && !IsFileIgnored(lines, r.id) {
+				activeRules = append(activeRules, r)
+			}
+		}
+		if len(activeRules) == 0 {
+			return nil
+		}
+
+		for idx, line := range lines {
+			codeLine := strings.TrimSpace(line)
+			if IsCommentLine(codeLine) {
+				continue
+			}
+			for _, r := range activeRules {
+				if IsLineIgnored(lines, idx, r.id) {
+					continue
+				}
+				if r.re.MatchString(line) {
+					sev := r.severity
+					if ov, ok := cfg.SeverityOverrides[r.id]; ok && strings.TrimSpace(ov) != "" {
+						sev = strings.ToUpper(strings.TrimSpace(ov))
+					}
+					findings = append(findings, ConfigFinding{
+						RuleID:        r.id,
+						Article:       r.article,
+						Title:         r.title,
+						Severity:      sev,
+						File:          slashRel,
+						Line:          idx + 1,
+						Snippet:       sanitizeSnippet(base, codeLine),
+						Remediation:   r.remediation,
+						IsSensitive:   r.isSensitive,
+						IsCrossBorder: r.isCross,
+					})
+				}
+			}
+		}
 		return nil
 	})
 
 	return findings, err
 }
 
-func scanSingleConfigFile(fullPath, relPath, scope string) []ConfigFinding {
-	f, err := os.Open(fullPath)
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
+func buildProjectRules(cfg *config.ProjectConfig, disabled map[string]bool) ([]compiledRule, error) {
+	var rules []compiledRule
 
-	var results []ConfigFinding
-	sc := bufio.NewScanner(f)
-	lineNum := 0
-
-	for sc.Scan() {
-		lineNum++
-		line := strings.TrimSpace(sc.Text())
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "--") || strings.HasPrefix(line, "//") {
-			continue
+	for _, br := range builtinNonCodeRules {
+		if !disabled[br.id] {
+			rules = append(rules, br)
 		}
+	}
 
-		for _, rule := range nonCodeRules {
-			if rule.FileScope != "all" && rule.FileScope != scope {
+	if !disabled["pdpl_custom_sensitive_terms"] {
+		for _, t := range mergeSensitiveTerms(config.BuiltinSensitiveTerms, cfg.ExtraSensitiveTerms) {
+			re, err := CompileSensitiveTermsRegex([]string{t})
+			if err != nil {
+				return nil, fmt.Errorf("lỗi biên dịch từ khóa nhạy cảm %q: %w", t, err)
+			}
+			if re == nil {
 				continue
 			}
-			if rule.Pattern.MatchString(line) {
-				results = append(results, ConfigFinding{
-					RuleID:        rule.ID,
-					RuleName:      rule.Name,
-					Severity:      rule.Severity,
-					Article:       rule.Article,
-					File:          filepath.ToSlash(relPath),
-					Line:          lineNum,
-					Suggestion:    rule.Suggestion,
-					IsSensitive:   rule.IsSensitive,
-					IsCrossBorder: rule.IsCrossBorder,
-				})
-			}
+			rules = append(rules, compiledRule{
+				id:          "pdpl_custom_sensitive_terms",
+				article:     "Điều 4",
+				title:       fmt.Sprintf("Sensitive Personal Data Field Matched (%s)", t),
+				severity:    "HIGH",
+				remediation: "Kiểm tra phân quyền, mã hóa và thông báo dữ liệu nhạy cảm cho trường dữ liệu này (Điều 4 & Điều 12).",
+				re:          re,
+				scope:       scopeAll,
+				isSensitive: true,
+			})
 		}
 	}
 
-	return results
+	for _, c := range cfg.CustomChecks {
+		if disabled[c.ID] || strings.TrimSpace(c.Regex) == "" {
+			continue
+		}
+		re, err := regexp.Compile(c.Regex)
+		if err != nil {
+			return nil, fmt.Errorf("lỗi biên dịch custom check %q: %w", c.ID, err)
+		}
+		art := strings.TrimSpace(c.Article)
+		if art == "" {
+			art = "Điều 12"
+		}
+		sev := strings.ToUpper(strings.TrimSpace(c.Severity))
+		if sev == "" {
+			sev = "MEDIUM"
+		}
+		rem := strings.TrimSpace(c.Remediation)
+		if rem == "" {
+			rem = "Rà soát cấu hình và mã nguồn theo quy định PDPL / Nghị định 356/2025/NĐ-CP."
+		}
+		rules = append(rules, compiledRule{
+			id:          c.ID,
+			article:     art,
+			title:       c.Title,
+			severity:    sev,
+			remediation: rem,
+			re:          re,
+			scope:       scopeAll,
+			isSensitive: article4Regex.MatchString(art),
+			isCross:     crossBorderArticleRegex.MatchString(art),
+		})
+	}
+
+	return rules, nil
+}
+
+func mergeSensitiveTerms(builtinTerms, extraTerms []string) []string {
+	seen := make(map[string]struct{}, len(builtinTerms)+len(extraTerms))
+	var out []string
+	for _, group := range [][]string{builtinTerms, extraTerms} {
+		for _, raw := range group {
+			t := strings.TrimSpace(raw)
+			if t == "" {
+				continue
+			}
+			key := strings.Join(splitIdentifierTokens(t), "_")
+			if key == "" {
+				key = strings.ToLower(t)
+			}
+			if _, ok := seen[key]; !ok {
+				seen[key] = struct{}{}
+				out = append(out, t)
+			}
+		}
+	}
+	return out
+}
+
+func detectFileScope(baseName string) fileScope {
+	lower := strings.ToLower(baseName)
+	if lower == ".env" || strings.HasPrefix(lower, ".env.") || strings.HasSuffix(lower, ".env") {
+		return scopeEnvInfra
+	}
+	switch filepath.Ext(lower) {
+	case ".sql", ".prisma":
+		return scopeSchema
+	case ".yml", ".yaml", ".toml", ".tf", ".hcl", ".ini", ".conf":
+		return scopeEnvInfra
+	default:
+		return scopeAll
+	}
+}
+
+func shouldSkipFile(fullPath, baseName string, size int64, skipGlobs []string) bool {
+	if size == 0 || size > 2*1024*1024 {
+		return true
+	}
+	lower := strings.ToLower(baseName)
+	if lower == ".pdpl.yml" || lower == ".pdpl.example.yml" ||
+		lower == "package-lock.json" || lower == "pnpm-lock.yaml" ||
+		lower == "yarn.lock" || lower == "go.sum" || lower == "cargo.lock" ||
+		strings.HasSuffix(lower, "_test.go") {
+		return true
+	}
+	slashPath := filepath.ToSlash(fullPath)
+	if strings.Contains(slashPath, "rules/pdpl/") {
+		return true
+	}
+	for _, g := range skipGlobs {
+		clean := strings.TrimPrefix(strings.TrimSpace(g), "**/")
+		if clean == "" {
+			continue
+		}
+		if matched, _ := filepath.Match(clean, baseName); matched {
+			return true
+		}
+	}
+	return false
+}
+
+func sanitizeSnippet(baseName, codeLine string) string {
+	lower := strings.ToLower(baseName)
+	isEnv := lower == ".env" || strings.HasPrefix(lower, ".env.") || strings.HasSuffix(lower, ".env")
+	if !isEnv {
+		return codeLine
+	}
+	if idx := strings.Index(codeLine, "="); idx != -1 {
+		key := strings.TrimSpace(codeLine[:idx])
+		val := strings.TrimSpace(codeLine[idx+1:])
+		if val != "" && !strings.HasPrefix(val, "${") {
+			return key + "=***REDACTED***"
+		}
+	}
+	return codeLine
+}
+
+// IsFileIgnored kiểm tra directive `pdpl-ignore-file` trong 25 dòng đầu của tệp.
+func IsFileIgnored(lines []string, ruleID string) bool {
+	limit := len(lines)
+	if limit > 25 {
+		limit = 25
+	}
+	targetRule := strings.ToLower(strings.TrimSpace(ruleID))
+	for i := 0; i < limit; i++ {
+		trimmed := strings.TrimSpace(lines[i])
+		if trimmed == "" || !IsCommentLine(trimmed) {
+			continue
+		}
+		if matchesDirectiveWithRegex(fileIgnoreDirectiveRegex, trimmed, targetRule) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsLineIgnored kiểm tra directive `pdpl-ignore` trên chính dòng đó hoặc khối comment ngay phía trên.
+func IsLineIgnored(lines []string, lineIdx int, ruleID string) bool {
+	if len(lines) == 0 || lineIdx < 0 || lineIdx >= len(lines) {
+		return false
+	}
+
+	targetRule := strings.ToLower(strings.TrimSpace(ruleID))
+	if matchesIgnoreDirective(lines[lineIdx], targetRule) {
+		return true
+	}
+
+	for i := lineIdx - 1; i >= 0; i-- {
+		trimmed := strings.TrimSpace(lines[i])
+		if trimmed == "" || !IsCommentLine(trimmed) {
+			break
+		}
+		if matchesIgnoreDirective(trimmed, targetRule) {
+			return true
+		}
+	}
+	return false
+}
+
+func matchesIgnoreDirective(line, targetRule string) bool {
+	return matchesDirectiveWithRegex(ignoreDirectiveRegex, line, targetRule)
+}
+
+func matchesDirectiveWithRegex(re *regexp.Regexp, line, targetRule string) bool {
+	matches := re.FindAllStringSubmatch(line, -1)
+	for _, m := range matches {
+		if len(m) < 2 {
+			continue
+		}
+		rawRules := strings.TrimSpace(m[1])
+		if rawRules == "" || rawRules == "*" {
+			return true
+		}
+		for _, part := range strings.Split(rawRules, ",") {
+			id := strings.ToLower(strings.TrimSpace(part))
+			if id == "*" || (id != "" && id == targetRule) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// IsCommentLine kiểm tra dòng hiện tại có phải comment của Go/TS/SQL/YAML/HTML không.
+func IsCommentLine(trimmedLine string) bool {
+	if trimmedLine == "" {
+		return true
+	}
+	if strings.HasPrefix(trimmedLine, "//") ||
+		strings.HasPrefix(trimmedLine, "#") ||
+		strings.HasPrefix(trimmedLine, "/*") ||
+		strings.HasPrefix(trimmedLine, "*") ||
+		strings.HasPrefix(trimmedLine, "<!--") {
+		return true
+	}
+	return strings.HasPrefix(trimmedLine, "--") && !strings.HasPrefix(trimmedLine, "---")
 }
